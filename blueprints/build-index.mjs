@@ -138,8 +138,9 @@ header{display:flex;gap:24px;align-items:flex-start;justify-content:space-betwee
 .eyebrow{font:600 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
 h1{font-size:clamp(28px,4vw,38px);line-height:1.15;margin:6px 0 8px;letter-spacing:-.02em}
 .intro{max-width:700px;color:var(--muted);margin:0}
-.intro a{color:var(--accent)}
 .theme{flex:none;border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:8px;padding:7px 9px;cursor:pointer;line-height:0}
+.actions{flex:none;display:flex;gap:8px}
+.theme .gh{fill:currentColor;stroke:none}
 .theme:hover{color:var(--accent);border-color:var(--accent)}
 .theme svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .theme .sun{display:none}:root[data-theme="dark"] .theme .sun{display:block}:root[data-theme="dark"] .theme .moon{display:none}
@@ -197,9 +198,12 @@ footer{margin-top:24px;color:var(--muted);font-size:13px;border-top:1px solid va
     <div>
       <div class="eyebrow">${items.length} ${items.length === 1 ? "guide" : "guides"} · ${catsUsed.length} ${catsUsed.length === 1 ? "category" : "categories"}</div>
       <h1>${esc(catalogue.title || "Blueprints")}</h1>
-      ${catalogue.intro ? `<p class="intro">${esc(catalogue.intro)}${catalogue.link && catalogue.link.url ? ` <a href="${esc(catalogue.link.url)}">${esc(catalogue.link.label || catalogue.link.url)}</a>` : ""}</p>` : ""}
+      ${catalogue.intro ? `<p class="intro">${esc(catalogue.intro)}</p>` : ""}
     </div>
+    <div class="actions">
+    ${catalogue.link && catalogue.link.url ? `<a class="theme" href="${esc(catalogue.link.url)}" title="${esc(catalogue.link.label || "GitHub")}" aria-label="${esc(catalogue.link.label || "GitHub")}"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>` : ""}
     <button class="theme" id="theme" type="button" title="Switch light or dark" aria-label="Switch light or dark"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+    </div>
   </header>
   <div class="layout">
     <aside>
