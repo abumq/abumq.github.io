@@ -1,0 +1,2068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="blueprint">
+<title>Signal: how a message is encrypted and decrypted</title>
+<style>
+/* Board (map or sequence) on the left, reading panel on the right, transport bar under the board. */
+:root{
+  --bg:#F3F4F6;--panel:#FFFFFF;--ink:#14181F;--muted:#5B6472;--line:#CBD2DB;--soft:#E8ECF1;
+  --node:#FFFFFF;--zone:#EAEEF3;--zone2:#F0F2F5;--accent:#0E6E68;--accent-soft:#D6EEEB;--ctl:#7D8592;
+  --c-red:#CF3F2A;--c-orange:#D66A12;--c-amber:#A97A00;--c-green:#1E8556;--c-teal:#0E7F86;
+  --c-blue:#3466C8;--c-purple:#7A4CC2;--c-pink:#C23C84;--c-gray:#7D8592;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SFMono-Regular","SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0D1116;--panel:#141A21;--ink:#E6EAF0;--muted:#98A2AF;--line:#2E3844;--soft:#1D252E;
+  --node:#18202A;--zone:#111820;--zone2:#131A22;--accent:#40BFB3;--accent-soft:#163632;--ctl:#8D95A3;
+  --c-red:#F26B51;--c-orange:#F0944A;--c-amber:#E0B43C;--c-green:#3DC284;--c-teal:#3EC3C9;
+  --c-blue:#6F9CF1;--c-purple:#AE8AF0;--c-pink:#EE7CB8;--c-gray:#8D95A3;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D1116;--panel:#141A21;--ink:#E6EAF0;--muted:#98A2AF;--line:#2E3844;--soft:#1D252E;
+  --node:#18202A;--zone:#111820;--zone2:#131A22;--accent:#40BFB3;--accent-soft:#163632;--ctl:#8D95A3;
+  --c-red:#F26B51;--c-orange:#F0944A;--c-amber:#E0B43C;--c-green:#3DC284;--c-teal:#3EC3C9;
+  --c-blue:#6F9CF1;--c-purple:#AE8AF0;--c-pink:#EE7CB8;--c-gray:#8D95A3;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.5}
+.wrap{max-width:1680px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right,0px)) 32px max(16px,env(safe-area-inset-left,0px))}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 24px;margin-bottom:14px}
+h1{font-size:22px;font-weight:650;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1 .tag{font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--accent);margin-right:10px;letter-spacing:.03em}
+.sub{color:var(--muted);margin:4px 0 0;font-size:13.5px;max-width:90ch}
+.meta{color:var(--muted);font:12px var(--mono);display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.icon-btn{font:500 12px var(--font);color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer}
+.icon-btn:hover{color:var(--accent);border-color:var(--accent)}
+.icon-btn#theme{padding:4px 7px}
+#theme svg{display:block;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#theme .ico-sun{display:none}:root[data-theme="dark"] #theme .ico-sun{display:block}:root[data-theme="dark"] #theme .ico-moon{display:none}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) #theme .ico-sun{display:block}:root:not([data-theme="light"]) #theme .ico-moon{display:none}}
+.icon-btn kbd{font:600 10.5px var(--mono);border:1px solid var(--line);border-radius:3px;padding:0 4px;margin-left:4px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start}
+@media (max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}}
+.board{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:0;overflow:hidden}
+.barend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.boardbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}
+.tab{font:500 13px var(--font);color:var(--muted);background:transparent;border:1px solid transparent;border-radius:6px;padding:6px 10px;cursor:pointer}
+.tab:hover{color:var(--ink);background:var(--soft)}
+.tab[aria-selected="true"]{color:var(--accent);background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;flex:none}
+.seg button{font:500 12.5px var(--font);color:var(--muted);background:var(--panel);border:0;padding:5px 11px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.seg button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.canvas{position:relative}
+.svgbox{overflow:auto;touch-action:pan-x pan-y}
+.board:not(.seq):not(.anim) .svgbox.pannable,.board:not(.seq):not(.anim) .svgbox.pannable #diagram *{cursor:grab}.svgbox.zoomed{touch-action:none}
+.svgbox.grabbing,.svgbox.grabbing *{cursor:grabbing!important}
+svg#diagram{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}
+svg#seq{display:block;width:100%;height:auto;margin:0 auto}
+.board.seq svg#diagram,.board:not(.seq) svg#seq,.board.seq .zoomctl > :not(#zfull){display:none}
+/* Animation view: an optional HTML illustration of the current flow, in a sandboxed frame. */
+iframe#anim{display:none;width:100%;height:min(70vh,640px);border:0;background:var(--bg)}
+.board.anim svg#diagram,.board.anim svg#seq{display:none}
+.board.anim .svgbox{overflow:hidden}
+iframe#anim{transform-origin:0 0}
+.board.anim iframe#anim{display:block}
+.zoomctl{position:absolute;right:10px;bottom:10px;display:flex;background:var(--panel);border:1px solid var(--line);border-radius:7px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.zoomctl button{font:600 13px var(--font);color:var(--muted);background:var(--panel);border:0;min-width:32px;padding:4px 8px;cursor:pointer}
+.zoomctl button+button{border-left:1px solid var(--line)}
+.zoomctl button:hover{color:var(--accent)}
+.zoomctl #zfit{font:500 11.5px var(--mono);min-width:54px}
+.zoomctl #zfull{font-size:15px;line-height:1}
+/* Full screen: the board and the panel fill the screen; each scrolls on its own. */
+.grid.fs{position:fixed;inset:0;z-index:50;height:100vh;height:100dvh;padding:12px;background:var(--bg);grid-template-columns:minmax(0,1fr) 420px;align-items:stretch}
+.grid.fs .board{display:flex;flex-direction:column;min-height:0}
+.grid.fs .canvas{flex:1;min-height:0}
+.grid.fs .svgbox{height:100%}
+.grid.fs svg#diagram{height:100%}
+.grid.fs iframe#anim{height:100%}
+.grid.fs .panel{position:static;max-height:none;min-height:0}
+@media (max-width:1100px){.grid.fs{grid-template-columns:minmax(0,1fr) 340px}}
+body.fs-on{overflow:hidden}
+.transport{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 14px;border-top:1px solid var(--line)}
+.btn{font:500 13px var(--font);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.btn.primary:hover{filter:brightness(1.08);color:var(--panel)}
+.btn:disabled{opacity:.45;cursor:not-allowed}.btn:disabled:hover{border-color:var(--line);color:var(--ink)}
+#play{position:relative;overflow:hidden}
+#play .pbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--panel);opacity:.75;transform:scaleX(0);transform-origin:left;pointer-events:none}
+.scrub{flex:1 1 200px;display:flex;align-items:center;gap:10px;min-width:170px}
+.scrub input{flex:1;accent-color:var(--accent)}
+.stepnum{font:500 12px var(--mono);color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.toggles{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.toggles label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.toggles input{accent-color:var(--accent)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;padding:0 14px 12px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:22px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px;border-radius:2px}
+.legend i.dash{border-top-style:dashed}
+.legend i.box{width:16px;height:11px;border:1.5px dashed var(--muted);border-radius:3px}
+.legend i.q{width:auto;height:auto;border:0;font:700 11px var(--mono);color:var(--c-amber);font-style:normal}
+.legend i.num{width:16px;height:16px;border:1.2px solid var(--ctl);border-radius:50%;font:700 9px/14px var(--mono);text-align:center;font-style:normal;color:var(--muted)}
+.caption{display:none;padding:14px 18px 18px;border-top:1px solid var(--line)}
+.caption h2{font-size:20px}
+/* panel */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:0;position:sticky;top:12px;max-height:calc(100vh - 24px);display:flex;flex-direction:column}
+@media (max-width:1100px){.panel{position:static;max-height:none}}
+.ptabs{display:flex;flex-wrap:wrap;gap:0;padding:6px 8px 0;border-bottom:1px solid var(--line)}
+.ptab{font:500 12.5px var(--font);color:var(--muted);background:none;border:none;border-bottom:2px solid transparent;padding:8px 6px;cursor:pointer;margin-bottom:-1px}
+.ptab:hover{color:var(--ink)}
+.ptab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.pbody{padding:16px 18px 20px;overflow-y:auto;min-height:0}
+.eyebrow{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}
+.eyebrow.fail{color:var(--c-red)}
+.pbody h2,.caption h2{font-size:18px;font-weight:650;margin:0 0 10px;line-height:1.3;text-wrap:balance}
+.pbody h3,.caption h3{font-size:11.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:18px 0 6px}
+.pbody p,.caption p{margin:0 0 10px}
+.pbody ul,.caption ul{margin:0 0 10px;padding-left:18px}
+.pbody li,.caption li{margin:0 0 5px}
+.pbody a,.caption a{color:var(--accent)}
+code{font-family:var(--mono);font-size:12px;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.subt{font:12px var(--mono);color:var(--muted);margin:-6px 0 10px}
+.files{list-style:none;padding:0!important}
+.files li{font:12px var(--mono);color:var(--muted);overflow-wrap:anywhere;padding-left:12px;position:relative}
+.files li::before{content:"›";position:absolute;left:0;color:var(--accent)}
+.files li span{font-family:var(--font);font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:500 12px var(--font);border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--ink);background:var(--panel);cursor:pointer}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.chip.static{cursor:default;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.chip.static:hover{border-color:var(--line);color:var(--muted)}
+.back{font:500 12.5px var(--font);color:var(--accent);background:none;border:none;padding:0;cursor:pointer;margin-bottom:10px}
+.back:hover{text-decoration:underline}
+.linkbtn{font:500 12.5px var(--font);color:var(--accent);background:none;border:0;padding:0;cursor:pointer}
+.linkbtn:hover{text-decoration:underline}
+.callout{border-left:3px solid var(--c-blue);background:color-mix(in srgb,var(--c-blue) 8%,transparent);padding:8px 12px;border-radius:0 6px 6px 0;font-size:13px;margin:10px 0}
+.callout.warn{border-left-color:var(--c-red);background:color-mix(in srgb,var(--c-red) 8%,transparent)}
+.callout.ok{border-left-color:var(--c-green);background:color-mix(in srgb,var(--c-green) 8%,transparent)}
+.callout.unverified{border-left-color:var(--c-amber);background:color-mix(in srgb,var(--c-amber) 10%,transparent)}
+.callout p:last-child{margin-bottom:0}
+.keyideas{list-style:none;padding:0!important;counter-reset:k}
+.keyideas li{position:relative;padding-left:28px;margin-bottom:8px;counter-increment:k}
+.keyideas li::before{content:counter(k);position:absolute;left:0;top:1px;width:19px;height:19px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font:700 10.5px/19px var(--mono);text-align:center}
+.flowlist{display:flex;flex-direction:column;gap:6px;margin:6px 0 12px}
+.flowlist button,.card{text-align:left;font:13px var(--font);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
+.flowlist button:hover,.card:hover{border-color:var(--accent)}
+.flowlist b,.card b{display:block;font-weight:600}
+.flowlist span,.card span{display:block;color:var(--muted);font-size:12.5px}
+.cards{display:flex;flex-direction:column;gap:8px}
+.card{border-left:3px solid var(--accent)}
+.card.fail{border-left-color:var(--c-red)}
+.card .unv{display:inline;color:var(--c-amber);font:700 11px var(--mono);margin-left:4px}
+.moves{display:flex;flex-direction:column;gap:6px;margin:4px 0 12px}
+.move{display:grid;grid-template-columns:4px 1fr;column-gap:10px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer;font:13px var(--font);color:var(--ink)}
+.move:hover{border-color:var(--accent)}
+.move i{grid-row:span 2;border-radius:2px}
+.move i.dash{background-image:repeating-linear-gradient(to bottom,transparent 0 3px,var(--panel) 3px 6px)}
+.move b{font-weight:600}
+.move em{font-style:normal;color:var(--muted);font-size:11.5px}
+.move .who{color:var(--muted);font-size:12.5px}
+.outline{list-style:none;padding:0!important;margin:2px 0 0}
+.outline li{margin:0 0 2px}
+.outline button{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:5px 6px;font:13px var(--font);color:var(--muted);cursor:pointer}
+.outline button:hover{background:var(--soft);color:var(--ink)}
+.outline .n{flex:none;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);font:600 10.5px/18px var(--mono);text-align:center}
+.outline .done .n{border-color:var(--accent);color:var(--accent)}
+.outline .cur button{color:var(--ink);font-weight:600;background:var(--accent-soft)}
+.outline .cur .n{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+details.qa{border:1px solid var(--line);border-radius:8px;margin:0 0 6px}
+details.qa summary{cursor:pointer;padding:8px 10px;font-weight:600;font-size:13px}
+details.qa[open] summary{border-bottom:1px solid var(--line)}
+details.qa>div{padding:8px 12px 10px}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.pill{font:600 11.5px var(--mono);border-radius:999px;padding:1px 9px;border:1px solid var(--line);background:var(--soft);color:var(--ink);white-space:nowrap}
+.pill.ok{border-color:var(--c-green);color:var(--c-green);background:color-mix(in srgb,var(--c-green) 10%,transparent)}
+.pill.warn{border-color:var(--c-red);color:var(--c-red);background:color-mix(in srgb,var(--c-red) 10%,transparent)}
+.pill.info{border-color:var(--c-blue);color:var(--c-blue);background:color-mix(in srgb,var(--c-blue) 10%,transparent)}
+.pill.muted{color:var(--muted);background:none}
+.trans{list-style:none;padding:0!important}
+.trans li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:12.5px;margin:0 0 7px}
+.trans .arrow{color:var(--muted)}
+.trans .by{color:var(--muted)}
+.lc{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px}
+.lc h4{margin:0 0 4px;font-size:13.5px}
+.search{width:100%;font:13px var(--font);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 10px;margin:0 0 12px}
+.results{display:flex;flex-direction:column;gap:2px}
+.res{display:block;text-align:left;width:100%;background:none;border:0;border-radius:6px;padding:6px 8px;cursor:pointer;font:13px var(--font);color:var(--ink)}
+.res:hover{background:var(--soft)}
+.res small{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res .k{font:600 9.5px var(--mono);letter-spacing:.06em;color:var(--accent);text-transform:uppercase;margin-right:6px}
+.res .q{color:var(--c-amber);font:700 11px var(--mono);margin-left:4px}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:8px}
+table.t th,table.t td{text-align:left;vertical-align:top;padding:7px 6px;border-bottom:1px solid var(--line)}
+table.t th{font-weight:600;color:var(--muted);font-size:11px;letter-spacing:.05em;text-transform:uppercase}
+table.t td.y{color:var(--c-green);font-weight:600}
+table.t td.n{color:var(--muted)}
+table.t .src{font:11px var(--mono);color:var(--muted);overflow-wrap:anywhere}
+table.t .why{font:12px var(--font);color:var(--muted)}
+dl.gl dt{font-weight:600;margin-top:8px}
+dl.gl dd{margin:2px 0 0;color:var(--muted)}
+.hint{color:var(--muted);font-size:12.5px}
+.tip{position:fixed;z-index:60;max-width:300px;pointer-events:none;background:var(--ink);color:var(--panel);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.4;box-shadow:0 4px 16px rgba(0,0,0,.18);opacity:0;transition:opacity .12s}
+.tip.show{opacity:1}
+.tip .k{font:600 9.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;opacity:.7;display:block;margin-bottom:2px}
+.tip b{display:block;font-size:13px}
+.tip span{display:block;opacity:.85;margin-top:3px}
+.tip em{display:block;font-style:normal;opacity:.6;font-size:11.5px;margin-top:4px}
+footer{color:var(--muted);font-size:12px;margin-top:14px;text-align:right}
+/* present mode */
+body.present .grid{grid-template-columns:minmax(0,1fr)}
+body.present .panel{display:none}
+body.present .caption{display:block}
+body.present .wrap{max-width:none}
+body.present .grid.fs{grid-template-columns:minmax(0,1fr)}
+body.present .grid.fs .caption{max-height:30vh;overflow-y:auto}
+/* map */
+.zone-lbl{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;fill:var(--muted)}
+.zone rect{fill:var(--zone);stroke:var(--line)}
+.zone.dashed rect{fill:var(--zone2);stroke-dasharray:4 4}
+.node{cursor:pointer;transition:opacity .35s}
+.node .box{fill:var(--node);stroke:var(--line);stroke-width:1.2;transition:stroke .3s,stroke-width .3s}
+.node .rim{fill:none;stroke:var(--line);stroke-width:1.2}
+.node:hover .box{stroke:var(--accent)}
+.node.on .box{stroke:var(--accent);stroke-width:2.2}
+.node.external .box{stroke-dasharray:5 4}
+.node .t{font:600 13px var(--font);fill:var(--ink)}
+.node .s{font:400 11px var(--font);fill:var(--muted)}
+.node .m{font:500 10.5px var(--mono);fill:var(--muted)}
+.node .kind{font:600 9px var(--mono);letter-spacing:.08em;fill:var(--accent)}
+.node .unv circle{fill:var(--c-amber)}
+.node .unv text{font:700 10px var(--mono);fill:var(--panel)}
+.node:focus{outline:none}
+.node:focus-visible .box{stroke:var(--accent);stroke-width:2.6}
+.dim .node:not(.on):not(.path){opacity:.25}
+.dim .node.path:not(.on){opacity:.62}
+.tbl{cursor:pointer}
+.tbl rect{fill:var(--zone2);transition:fill .3s}
+.tbl text{font:500 10.5px var(--mono);fill:var(--ink)}
+.tbl text.tag{font:600 8.5px var(--mono);fill:var(--muted);letter-spacing:.06em}
+.tbl.on rect{fill:var(--accent-soft)}
+.tbl.on text{fill:var(--accent)}
+.tbl:hover rect{fill:var(--soft)}
+.edge{cursor:pointer;transition:opacity .35s}
+.edge path.ln{fill:none;stroke:var(--ec);stroke-width:1.8;transition:stroke-width .3s}
+.edge path.hit{fill:none;stroke:transparent;stroke-width:12}
+.edge.dashed path.ln{stroke-dasharray:5 4}
+.edge .lbl{font:500 10px var(--mono);fill:var(--muted);paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round;transition:opacity .35s}
+.edge:hover path.ln{stroke-width:2.6}
+.edge.on path.ln{stroke-width:2.7}
+.edge.on .lbl{fill:var(--ink)}
+.dim .edge:not(.on):not(.path){opacity:.1}
+.dim .edge.path:not(.on){opacity:.42}
+.dim .edge:not(.on) .lbl{opacity:0}
+.mono .edge path.ln{stroke:var(--ctl);marker-end:url(#ar-mono)}
+.mono .edge.on path.ln{stroke:var(--accent);marker-end:url(#ar-accent)}
+.failing .edge.on path.ln{stroke:var(--c-red);stroke-dasharray:3 4;marker-end:url(#ar-fail)}
+.failing .node.on .box{stroke:var(--c-red)}
+.failing .tbl.on rect{fill:color-mix(in srgb,var(--c-red) 14%,transparent)}
+.failing .tbl.on text{fill:var(--c-red)}
+.hovering .edge.hl,.hovering .node.hl{opacity:1!important}
+.hovering .edge.hl .lbl{opacity:1!important;fill:var(--ink)}
+.hovering .edge.hl path.ln{stroke-width:2.6}
+.hovering:not(.dim) .edge:not(.hl){opacity:.14}
+.hovering:not(.dim) .node:not(.hl){opacity:.4}
+.sbadge{pointer-events:none}
+.sbadge circle{fill:var(--panel);stroke:var(--ctl);stroke-width:1.2}
+.sbadge text{font:700 9.5px var(--mono);fill:var(--muted)}
+.sbadge.cur circle{fill:var(--accent);stroke:var(--accent)}
+.sbadge.cur text{fill:var(--panel)}
+.badge{display:none}
+.show-badges .badge{display:inline}
+.badge rect{fill:var(--accent)}
+.badge text{font:600 9px var(--mono);fill:var(--panel)}
+/* sequence */
+.sq-life{stroke:var(--line);stroke-dasharray:3 4}
+.sq-head{cursor:pointer}
+.sq-head rect{fill:var(--node);stroke:var(--line);stroke-width:1.2}
+.sq-head.ext rect{stroke-dasharray:5 4}
+.sq-head:hover rect{stroke:var(--accent)}
+.sq-head .t{font:600 12px var(--font);fill:var(--ink)}
+.sq-head .k{font:600 8.5px var(--mono);letter-spacing:.08em;fill:var(--accent)}
+.sq-step{cursor:pointer}
+.sq-band{fill:transparent}
+.sq-step:hover .sq-band{fill:var(--soft)}
+.sq-step.on .sq-band{fill:var(--accent-soft)}
+.sq-num circle{fill:var(--panel);stroke:var(--line)}
+.sq-num text{font:700 10px var(--mono);fill:var(--muted)}
+.sq-step.on .sq-num circle{fill:var(--accent);stroke:var(--accent)}
+.sq-step.on .sq-num text{fill:var(--panel)}
+.sq-st{font:500 11.5px var(--font);fill:var(--muted)}
+.sq-step.on .sq-st{fill:var(--ink);font-weight:650}
+.sq-msg{opacity:.38;transition:opacity .3s}
+.sq-step.on .sq-msg{opacity:1}
+.sq-msg line{stroke:var(--ec);stroke-width:1.8}
+.sq-msg line.hit{stroke:transparent;stroke-width:14}
+.sq-msg.dashed line.ln{stroke-dasharray:5 4}
+.sq-msg:hover line.ln{stroke-width:2.6}
+.sq-msg text{font:500 10.5px var(--mono);fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.sq-step.on .sq-msg text{stroke:var(--accent-soft)}
+.sq-note rect{fill:var(--zone);stroke:var(--line)}
+.sq-note text{font:italic 11px var(--font);fill:var(--muted)}
+@media (prefers-reduced-motion: reduce){.node,.edge,.tbl rect,.sq-msg{transition:none}}
+@media print{.transport,.ptabs,.boardbar .seg,.icon-btn,.zoomctl{display:none}.panel{position:static;max-height:none}}
+/* modules: a sidebar that links the pages of a guide split into modules */
+.modnav{position:fixed;top:0;left:0;bottom:0;width:240px;overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:16px 10px 24px;z-index:40}
+body.has-nav{padding-left:240px}
+.modnav .eyebrow{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 8px 6px}
+.modnav a{display:block;padding:6px 8px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:13px;line-height:1.3}
+.modnav a small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);font-size:11.5px;margin-top:2px}
+.modnav a:hover{background:var(--soft)}
+.modnav a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.modnav a[aria-current="page"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.modnav a[aria-current="page"] small{color:var(--accent);font-weight:400}
+.modnav .home{font-weight:600}
+.modlink{display:inline-block;margin:2px 0 10px;font:600 13px var(--font);color:var(--accent);text-decoration:none}
+.modlink:hover{text-decoration:underline}
+.node .modmark{font:600 12px var(--font);fill:var(--accent)}
+@media (max-width:900px){body.has-nav{padding-left:0}.modnav{position:static;width:auto;display:flex;gap:4px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px}.modnav .eyebrow,.modnav a small{display:none}.modnav a{white-space:nowrap}}
+body.present.has-nav{padding-left:0}
+body.present .modnav{display:none}
+@media print{body.has-nav{padding-left:0}.modnav{display:none}}
+</style>
+</head>
+<body>
+<nav class="modnav" id="modnav" aria-label="Modules" hidden></nav>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="title"></h1>
+      <p class="sub" id="subtitle"></p>
+    </div>
+    <div class="meta">
+      <button class="icon-btn" id="find" title="Find a component, table, step or term (/)">Find<kbd>/</kbd></button>
+      <button class="icon-btn" id="present" title="Present mode, full screen (P)" aria-pressed="false">Present</button>
+      <button class="icon-btn" id="theme" title="Switch light or dark" aria-label="Switch light or dark"><svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+    </div>
+  </header>
+  <div class="grid">
+    <section class="board" id="board" aria-label="System diagram">
+      <div class="boardbar">
+        <div class="tabs" role="tablist" id="flowTabs"></div>
+        <div class="barend">
+          <div class="seg" role="group" aria-label="View">
+            <button id="vMap" aria-pressed="true" title="Where things happen: the architecture map">Map</button>
+            <button id="vSeq" aria-pressed="false" title="In what order: the flow as a sequence (S)">Sequence</button>
+            <button id="vAnim" aria-pressed="false" hidden title="An illustration of this scenario (A)">Animation</button>
+          </div>
+          <button class="icon-btn" id="fsExit" hidden>Exit full screen<kbd>Esc</kbd></button>
+        </div>
+      </div>
+      <div class="canvas">
+        <div class="svgbox" id="svgbox">
+          <svg id="diagram" role="group" aria-label="Architecture map"></svg>
+          <svg id="seq" role="group" aria-label="Flow sequence"></svg>
+          <iframe id="anim" title="Animation" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+        </div>
+        <div class="zoomctl" id="zoomctl">
+          <button id="zout" title="Zoom out (-)" aria-label="Zoom out">&minus;</button>
+          <button id="zfit" title="Fit the whole map (0)" aria-label="Fit">100%</button>
+          <button id="zin" title="Zoom in (+). Scroll to zoom where the pointer is; drag to pan." aria-label="Zoom in">+</button>
+          <button id="zfull" title="Full screen (F)" aria-label="Full screen" aria-pressed="false">&#x26F6;</button>
+        </div>
+      </div>
+      <div class="transport">
+        <button class="btn" id="prev" aria-label="Previous step">&#9664; Prev</button>
+        <button class="btn primary" id="play" aria-label="Play"><span class="plabel">&#9654; Play</span><span class="pbar" aria-hidden="true"></span></button>
+        <button class="btn" id="next" aria-label="Next step">Next &#9654;</button>
+        <div class="scrub"><input type="range" id="slider" min="0" max="0" value="0" aria-label="Step"><span class="stepnum" id="stepnum">1 / 1</span></div>
+        <div class="toggles" id="toggles"></div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="caption" id="caption" aria-live="polite"></div>
+    </section>
+    <aside class="panel" aria-label="Explanation">
+      <div class="ptabs" role="tablist" id="ptabs"></div>
+      <div class="pbody" id="pbody" aria-live="polite"></div>
+    </aside>
+  </div>
+  <footer>Keys: &larr; &rarr; step &middot; Space play &middot; 1&ndash;9 flows &middot; S sequence &middot; A animation &middot; / find &middot; + &minus; 0 zoom &middot; F full screen &middot; P present &middot; Esc close.<span id="modkeys" hidden> &middot; Double-click a part marked &#x2197; to open its module.</span> Built with <a href="https://github.com/abumq/wolfpack/tree/main/blueprint" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">blueprint</a>.</footer>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+<script id="blueprint-data" type="application/json">{"schema":1,"title":"Signal: how a message is encrypted and decrypted","tag":"RESEARCH","subtitle":"Locks every message on your phone so only the other person's phones can open it.","generated":{"date":"2026-12-12","evidence":"public-sources","basis":"Research dossier (research.md) built from Signal's published protocol specifications, blog posts and the libsignal README. No access to Signal's app or server code.","sources":[{"label":"S1 · The X3DH Key Agreement Protocol (Signal, 2016-11-04)","url":"https://signal.org/docs/specifications/x3dh/"},{"label":"S2 · The PQXDH Key Agreement Protocol (Signal, 2023-05, updated 2024-01)","url":"https://signal.org/docs/specifications/pqxdh/"},{"label":"S3 · Quantum Resistance and the Signal Protocol (Signal blog, 2023-09-19)","url":"https://signal.org/blog/pqxdh/"},{"label":"S4 · The Double Ratchet Algorithm, revision 4 (Signal, 2025-11-04)","url":"https://signal.org/docs/specifications/doubleratchet/"},{"label":"S5 · The Sesame Algorithm (Signal, 2017-04-14)","url":"https://signal.org/docs/specifications/sesame/"},{"label":"S6 · Technology preview: Sealed sender for Signal (Signal blog, 2018-10-29)","url":"https://signal.org/blog/sealed-sender/"},{"label":"S7 · Signal Protocol and Post-Quantum Ratchets (Signal blog, 2025-10-02)","url":"https://signal.org/blog/spqr/"},{"label":"S8 · libsignal README (Signal Messenger, read 2026-12)","url":"https://github.com/signalapp/libsignal"},{"label":"S9 · The XEdDSA and VXEdDSA Signature Schemes (Signal, 2016-10-20)","url":"https://signal.org/docs/specifications/xeddsa/"}],"runs":[{"id":"ed085175-2a42-4bf7-a9d5-13d5ed34ff54","started":"2026-12-11T20:02:04.454Z","ended":"2026-12-11T20:08:41.563Z","models":{"claude-opus-5-5":{"requests":15,"input":32,"output":41584,"cacheWrite5m":0,"cacheWrite1h":122392,"cacheRead":1907748},"claude-haiku-5-5":{"requests":10,"input":22,"output":24338,"cacheWrite5m":150619,"cacheWrite1h":0,"cacheRead":86677}},"subagents":4,"costUsd":2.22,"prices":"2026-11"}]},"layout":{"gapX":132},"states":[{"id":"plain","label":"Plaintext (never leaves the phone)","color":"red"},{"id":"secret","label":"Private keys and session state","color":"purple"},{"id":"sealed","label":"Ciphertext and public keys","color":"blue"},{"id":"control","label":"Checks, tokens and errors","color":"gray","dashed":true}],"zones":[{"id":"z_alice","label":"Alice's devices","col":0,"row":0,"colSpan":2,"rowSpan":6},{"id":"z_server","label":"Signal server · treated as untrusted","col":2,"row":0,"colSpan":2,"rowSpan":6,"style":"dashed"},{"id":"z_bob","label":"Bob's phone","col":4,"row":0,"colSpan":2,"rowSpan":6}],"overview":{"title":"Keys are made and kept on the phones; the server only stores public keys and passes sealed envelopes","text":"Every Signal device makes its own keys. It keeps the private halves and publishes the public halves to the server in advance, as a **prekey bundle**. That lets Alice start a conversation with Bob while his phone is off: she fetches his bundle, runs the **PQXDH** handshake on her own phone, and gets a shared secret that only Bob's phone can also compute.\n\nThat secret starts a **Triple Ratchet** session: the classic **Double Ratchet**, which makes a new key for every message and heals after a key is stolen, mixed with **SPQR**, a slower post-quantum ratchet that adds secrets a future quantum computer can't break. Each message is encrypted separately for every one of Bob's devices and Alice's own other devices (**Sesame**), then wrapped in a **sealed sender** envelope so the server can't see who sent it.\n\nThe server checks device lists and delivery tokens and drops each envelope in the right device's mailbox. It never sees plaintext or private keys, and the specs assume it may misbehave. What it could still do, pose as Bob with a new identity key, is caught only when people compare safety numbers.","points":["Private keys and plaintext never leave the phone; the server holds only public keys and ciphertext.","Prekeys published in advance let a chat start while the other person is offline.","Every message gets its own key, which is deleted after use (forward secrecy).","The session heals after a breach: fresh Diffie-Hellman and ML-KEM secrets keep flowing in, and an attacker must break both.","Each device has its own sessions, so one message becomes one ciphertext per device."]},"nodes":[{"id":"alice_app","kind":"device","title":"Alice's Signal app","subtitle":"sender","col":1,"row":1,"detail":{"summary":"The app on Alice's phone. It fetches keys and certificates from the server, hands plaintext to libsignal to encrypt, and sends the sealed envelopes. Every device plays both roles; Alice is the sender here only to tell the story.","points":["Sends without logging in as Alice when it uses sealed sender, proving only that it knows Bob's delivery token."],"facts":[{"label":"Library","value":"libsignal, via its Java, Swift or TypeScript wrapper","source":"S8"}],"links":[{"label":"S5 · The Sesame Algorithm","url":"https://signal.org/docs/specifications/sesame/"},{"label":"S6 · Sealed sender","url":"https://signal.org/blog/sealed-sender/"}]}},{"id":"alice_lib","kind":"function","eyebrow":"LIBRARY","title":"libsignal","subtitle":"PQXDH · Triple Ratchet","col":0,"row":1,"detail":{"summary":"Signal's protocol library: a Rust core used by the Android, iOS and Desktop apps and by the servers. It runs the PQXDH handshake, the Double Ratchet and SPQR, and builds sealed sender envelopes.","points":["One identity key does both Diffie-Hellman and signatures, thanks to XEdDSA.","Which cipher encrypts the message body is not settled by the sources: the spec recommends AES-256-CBC with HMAC or an SIV mode, and the README lists AES-GCM among the library's primitives."],"facts":[{"label":"Core language","value":"Rust, with Java, Swift and TypeScript wrappers","source":"S8"},{"label":"Protocol crate","value":"libsignal-protocol","source":"S8"},{"label":"Curve","value":"X25519 with XEdDSA signatures","source":"S2, S9"}],"decisions":["hybrid-handshake","double-ratchet","spqr"],"links":[{"label":"S8 · libsignal README","url":"https://github.com/signalapp/libsignal"},{"label":"S9 · XEdDSA","url":"https://signal.org/docs/specifications/xeddsa/"}]}},{"id":"alice_store","kind":"store","title":"Alice's keys & sessions","subtitle":"on the device only","col":0,"row":3,"rowSpan":2,"detail":{"summary":"What Alice's device keeps for itself: its identity key pair, and for each correspondent a record of their devices, each with one active session and older inactive ones. Nothing here is uploaded.","callout":{"tone":"warn","text":"The guarantees assume that deleted keys really are gone from the phone's storage. The spec leaves that to the device."},"links":[{"label":"S5 · The Sesame Algorithm","url":"https://signal.org/docs/specifications/sesame/"},{"label":"S4 · The Double Ratchet Algorithm","url":"https://signal.org/docs/specifications/doubleratchet/"}]},"tables":[{"id":"identity","name":"identity key pair","tag":"SECRET","detail":{"summary":"Long-term X25519 key pair. Signs the prekeys and authenticates the handshake."}},{"id":"sessions","name":"sessions per device","detail":{"summary":"Sesame's UserRecord → DeviceRecord → sessions, including one for each of Alice's own other devices."},"columns":[{"name":"status","type":"state","note":"active, inactive, stale"},{"name":"root / chain keys","type":"secret"}]},{"id":"skipped","name":"skipped message keys","tag":"CAPPED","detail":{"summary":"Keys for messages that haven't arrived yet, indexed by ratchet key and message number. Deleted when the message decrypts."}}]},{"id":"alice_other","kind":"device","title":"Alice's other devices","subtitle":"linked desktop, tablet","col":1,"row":4,"detail":{"summary":"Alice's own other devices also get a copy of everything she sends, encrypted with their own session, so her conversation shows up everywhere.","links":[{"label":"S5 · The Sesame Algorithm","url":"https://signal.org/docs/specifications/sesame/"}]}},{"id":"certs","kind":"service","title":"Sender certificates","subtitle":"short-lived, server-signed","col":2,"row":0,"detail":{"summary":"The server periodically gives each client a short-lived certificate tying its account to its identity key. The client puts it inside the sealed envelope, where only the recipient can read it.","facts":[{"label":"Contents (2018)","value":"phone number, identity public key, expiry","source":"S6 (2018)"}],"decisions":["sealed-sender"],"links":[{"label":"S6 · Sealed sender","url":"https://signal.org/blog/sealed-sender/"}]}},{"id":"keys","kind":"store","title":"Prekey directory","subtitle":"public keys only","col":3,"row":0,"rowSpan":2,"detail":{"summary":"Holds each device's public identity key and prekeys, so that anyone can start a session with it while it is offline. It hands out each one-time prekey once and deletes it.","points":["The identity key signs every prekey, so the server can't slip in its own."],"facts":[{"label":"Signed prekey rotation","value":"about weekly or monthly (spec's suggestion)","source":"S1, S2"}],"decisions":["async-prekeys","hybrid-handshake"],"links":[{"label":"S1 · X3DH","url":"https://signal.org/docs/specifications/x3dh/"},{"label":"S2 · PQXDH","url":"https://signal.org/docs/specifications/pqxdh/"}]},"tables":[{"id":"identity","name":"identity public keys","detail":{"summary":"Uploaded once per device."}},{"id":"signed","name":"signed prekeys","tag":"ROTATED","detail":{"summary":"One X25519 prekey, signed by the identity key, replaced periodically."}},{"id":"one_time","name":"one-time prekeys","tag":"USE ONCE","columns":[{"name":"state","type":"state","note":"published, handed out, used"}],"detail":{"summary":"A batch of X25519 prekeys. Each is given to one sender and then deleted from the server."}},{"id":"kem","name":"post-quantum KEM prekeys","tag":"SIGNED","detail":{"summary":"Signed one-time KEM prekeys plus one signed last-resort KEM prekey used when the one-time ones run out."}}]},{"id":"msgsvc","kind":"api","title":"Message endpoint","subtitle":"checks, then routes","col":2,"row":2,"detail":{"summary":"Takes a list of ciphertexts, one per target device. It accepts the send only if the sender's device list for the recipient is current and, for sealed sender, the delivery token is right; then it drops each ciphertext in its device's mailbox.","links":[{"label":"S5 · The Sesame Algorithm","url":"https://signal.org/docs/specifications/sesame/"},{"label":"S6 · Sealed sender","url":"https://signal.org/blog/sealed-sender/"}]}},{"id":"dir","kind":"store","title":"Users & devices","subtitle":"directory","col":2,"row":4,"rowSpan":2,"detail":{"summary":"The server's record of every user and their devices. Each user has a UserID and each device a DeviceID unique within that user.","links":[{"label":"S5 · The Sesame Algorithm","url":"https://signal.org/docs/specifications/sesame/"},{"label":"S6 · Sealed sender","url":"https://signal.org/blog/sealed-sender/"}]},"tables":[{"id":"devices","name":"devices per user","detail":{"summary":"Used to reject a send whose device list is out of date."}},{"id":"tokens","name":"delivery tokens","tag":"96 BIT","detail":{"summary":"Derived by each client from its profile key and registered here; a sealed sender message must present the recipient's token."}}]},{"id":"mailbox","kind":"queue","title":"Device mailboxes","subtitle":"one per device","col":3,"row":3,"detail":{"summary":"Holds envelopes until each device fetches them. The specs assume a mailbox may lose, delay, duplicate or reorder messages, and the protocol copes with that.","points":["How a device fetches (persistent connection, push or polling) is outside the specs."],"links":[{"label":"S5 · The Sesame Algorithm","url":"https://signal.org/docs/specifications/sesame/"}]}},{"id":"bob_app","kind":"device","title":"Bob's Signal app","subtitle":"recipient","col":4,"row":1,"detail":{"summary":"The app on Bob's phone. It publishes Bob's public keys and delivery token in advance, fetches envelopes from its mailbox, and hands them to libsignal to open.","links":[{"label":"S2 · PQXDH","url":"https://signal.org/docs/specifications/pqxdh/"},{"label":"S5 · The Sesame Algorithm","url":"https://signal.org/docs/specifications/sesame/"}]}},{"id":"bob_lib","kind":"function","eyebrow":"LIBRARY","title":"libsignal","subtitle":"opens envelopes","col":5,"row":1,"detail":{"summary":"The same library on Bob's side. It peels off the sealed sender layers, completes the PQXDH handshake from Alice's first message, and runs the Triple Ratchet to get each message key.","decisions":["hybrid-handshake","double-ratchet","spqr","sealed-sender"],"links":[{"label":"S8 · libsignal README","url":"https://github.com/signalapp/libsignal"},{"label":"S4 · The Double Ratchet Algorithm","url":"https://signal.org/docs/specifications/doubleratchet/"}]}},{"id":"bob_store","kind":"store","title":"Bob's keys & sessions","subtitle":"on the device only","col":5,"row":3,"rowSpan":2,"detail":{"summary":"Bob's private keys, including the private halves of every prekey he published, and his session records.","links":[{"label":"S2 · PQXDH","url":"https://signal.org/docs/specifications/pqxdh/"},{"label":"S5 · The Sesame Algorithm","url":"https://signal.org/docs/specifications/sesame/"}]},"tables":[{"id":"identity","name":"identity key pair","tag":"SECRET","detail":{"summary":"Bob's long-term key pair."}},{"id":"prekeys","name":"private prekeys","tag":"SECRET","detail":{"summary":"Private halves of the signed, one-time and KEM prekeys. A one-time private key is deleted once a message that used it decrypts."}},{"id":"sessions","name":"sessions per device","columns":[{"name":"status","type":"state","note":"active, inactive, stale"}],"detail":{"summary":"Sesame records, as on Alice's side."}},{"id":"skipped","name":"skipped message keys","tag":"CAPPED","detail":{"summary":"Keys for messages that arrive out of order."}}]}],"edges":[{"id":"b_gen","from":"bob_lib","to":"bob_store","state":"secret","label":"keep private keys","bidirectional":true,"detail":{"summary":"libsignal makes key pairs and the store keeps the private halves; later it reads and updates sessions here."}},{"id":"b_upload","from":"bob_app","to":"keys","state":"sealed","label":"upload prekeys","detail":{"summary":"Identity key, signed prekey, one-time prekeys and KEM prekeys, all signed by the identity key. Topped up when the server reports they are low."},"labelAt":0.35},{"id":"b_token","from":"bob_app","to":"dir.tokens","state":"control","label":"register delivery token"},{"id":"a_fetch","from":"alice_app","to":"keys","state":"sealed","label":"fetch prekey bundle","bidirectional":true,"detail":{"summary":"Returns Bob's identity key, signed prekey, one KEM prekey and, if any are left, one one-time prekey, which the server then deletes."}},{"id":"a_lib","from":"alice_app","to":"alice_lib","state":"plain","label":"plaintext","bidirectional":true},{"id":"a_store","from":"alice_lib","to":"alice_store","state":"secret","label":"read & update session","bidirectional":true},{"id":"a_cert","from":"certs","to":"alice_app","state":"control","label":"issue sender certificate"},{"id":"a_send","from":"alice_app","to":"msgsvc","state":"sealed","label":"send sealed envelopes","detail":{"summary":"One ciphertext per target device, with Bob's delivery token, sent without logging in as Alice."}},{"id":"m_dir","from":"msgsvc","to":"dir.devices","state":"control","label":"check devices & token"},{"id":"m_reject","from":"msgsvc","to":"alice_app","state":"control","label":"reject: devices changed","detail":{"summary":"Returns the old and new DeviceIDs and the new devices' identity keys."}},{"id":"m_box","from":"msgsvc","to":"mailbox","state":"sealed","label":"queue per device"},{"id":"box_bob","from":"mailbox","to":"bob_app","state":"sealed","label":"fetch envelopes"},{"id":"box_other","from":"mailbox","to":"alice_other","state":"sealed","label":"fetch own copy"},{"id":"b_lib","from":"bob_app","to":"bob_lib","state":"plain","label":"plaintext","bidirectional":true},{"id":"b_send","from":"bob_app","to":"msgsvc","state":"sealed","label":"send reply or retry"},{"id":"box_alice","from":"mailbox","to":"alice_app","state":"sealed","label":"fetch envelopes"}],"flows":[{"id":"publish","title":"Bob publishes his keys","summary":"Before anyone can write to him, 3 steps","steps":[{"title":"Bob's phone makes its keys","text":"libsignal makes an identity key pair, a signed prekey, a batch of one-time prekeys and post-quantum KEM prekeys, and signs the prekeys with the identity key. The private halves stay on the phone.","edges":["b_gen"]},{"title":"It uploads the public halves","text":"The public keys go to the server's prekey directory. Because they are signed, a server that swaps one in would be caught by the sender's signature check.","edges":["b_upload"],"tables":["keys.one_time","keys.kem"]},{"title":"It registers a delivery token","text":"Bob's app derives a delivery token from his profile key and registers it. Only people Bob shared his profile key with, normally his contacts, can then send him sealed sender messages.","edges":["b_token"],"callout":{"tone":"info","text":"When one-time prekeys run low the server says so and the phone uploads more; the signed prekey is replaced every week or month."}}]},{"id":"first-message","title":"Alice sends Bob her first message","summary":"PQXDH handshake, then encrypt and seal, 6 steps","steps":[{"title":"Alice fetches Bob's prekey bundle","text":"Bob may be offline, so Alice uses what he published. The server gives her one of his one-time prekeys and deletes it, so no one else gets the same one.","edges":["a_fetch"],"tables":["keys.one_time"]},{"title":"Her phone runs the PQXDH handshake","text":"libsignal checks the prekey signatures and aborts if one fails. It makes a fresh ephemeral key, computes three or four Diffie-Hellman values and one ML-KEM encapsulation, and runs them through a KDF to get a 32-byte shared secret SK. Then it deletes the ephemeral key and the intermediate values.","edges":["a_lib"],"callout":{"tone":"info","text":"DH1 and DH2 prove who the parties are; DH3, DH4 and the KEM secret give forward secrecy, the KEM part also against a future quantum computer."}},{"title":"SK starts the Triple Ratchet and the message is encrypted","text":"SK seeds the root chain, with Bob's signed prekey as his first ratchet key. The first message key encrypts the message, and Alice repeats the handshake data on each message until Bob replies.","edges":["a_store"],"tables":["alice_store.sessions"]},{"title":"The ciphertext goes into a sealed sender envelope","text":"Alice's app adds her short-lived sender certificate and encrypts the envelope in two layers to Bob's identity key. The server will see only the recipient and a blob.","edges":["a_cert"]},{"title":"One ciphertext per device is sent","text":"Sesame repeats the encryption for each of Bob's devices and each of Alice's own other devices, each with its own session. The app sends the list with Bob's delivery token, without logging in as Alice.","edges":["a_send","m_dir"]},{"title":"The server routes, without reading","text":"If the device list is current and the token is right, each ciphertext goes into its device's mailbox, including a copy for Alice's other devices.","edges":["m_box","box_other"]}]},{"id":"decrypt","title":"Bob decrypts the first message","summary":"Open the envelope, finish the handshake, 4 steps","steps":[{"title":"Bob's phone fetches the envelope","text":"The envelope waits in Bob's mailbox until his phone fetches it. How it fetches is outside the published specs.","edges":["box_bob"]},{"title":"libsignal opens the sealed sender layers","text":"The outer layer reveals Alice's identity key; the inner layer holds her sender certificate and the message. Bob's phone checks that the key in the envelope matches the certificate, which is how it knows the sender when the server doesn't.","edges":["b_lib"]},{"title":"Bob completes the handshake","text":"His phone loads the private prekeys the message names, decapsulates the KEM ciphertext, and repeats the Diffie-Hellman and KDF steps. It gets the same SK as Alice without SK ever crossing the network.","edges":["b_gen"],"tables":["bob_store.prekeys"]},{"title":"He decrypts and deletes the one-time prekey","text":"Bob starts his side of the Triple Ratchet and decrypts. If it fails he aborts and deletes SK. If it works he deletes the one-time prekey's private key, and this session becomes the active one for Alice's device.","edges":["b_gen"],"tables":["bob_store.prekeys","bob_store.sessions"]}]},{"id":"conversation","title":"The conversation continues","summary":"New keys for every message, 5 steps","steps":[{"title":"Every message gets a new key","text":"Each send or receive steps a chain once and yields a unique message key, which is deleted after use. Stealing the phone later doesn't reveal old messages: that is forward secrecy.","edges":["a_lib","a_store"]},{"title":"Bob replies with a new ratchet key","text":"Bob's reply carries a fresh ratchet public key in its header, and travels the same sealed path back to Alice.","edges":["b_lib","b_send","m_box","box_alice"]},{"title":"Alice's phone runs a Diffie-Hellman ratchet step","text":"Seeing the new key, Alice's libsignal mixes a fresh Diffie-Hellman output into the root chain and starts new chains. A key stolen before this point stops being useful: that is break-in recovery.","edges":["a_lib","a_store"]},{"title":"SPQR adds post-quantum secrets on the side","text":"Pieces of ML-KEM keys and ciphertexts ride along on ordinary messages. Once enough pieces arrive, a new post-quantum secret is complete. Each message key is the KDF of the Double Ratchet key and the SPQR key, so an attacker must break both.","edges":["a_store","b_gen"]},{"title":"Out-of-order messages still open","text":"If message 5 arrives before 3 and 4, the phone derives and stores the keys for 3 and 4 as skipped keys, up to a limit, and deletes each when its message arrives.","edges":["a_store"],"tables":["alice_store.skipped"]}]},{"id":"new-device","title":"Bob adds a new phone","summary":"Stale device list, retry, 3 steps","steps":[{"title":"The server rejects Alice's send","text":"Alice encrypts for the devices she knows. The server sees the list is out of date and replies with the old and new DeviceIDs and the new identity keys.","edges":["a_send","m_dir","m_reject"]},{"title":"Alice sets up a session with the new phone and resends","text":"She marks Bob's old devices stale, fetches the new phone's prekey bundle, runs PQXDH with it and sends again. The spec recommends a retry limit in case the server is lying.","edges":["a_fetch","a_store","a_send","m_box"]},{"title":"If a device can't decrypt, it asks for a retry","text":"A device that lost its state, or restored an old backup, discards a message it can't open and rolls back. It may send an unencrypted retry request; Alice's phone can start a fresh session and resend.","edges":["b_send","box_alice"]}]}],"decisions":[{"id":"async-prekeys","title":"Publish prekeys so chats can start while the other side is offline","why":"A phone is often off or offline. Publishing signed prekeys in advance lets Alice compute a shared secret from Bob's public keys alone, and the identity-key signature stops a malicious server from swapping in its own prekeys.","cost":"One-time prekeys can run out or be drained. Without one, forward secrecy rests on the signed prekey's lifetime, and a first message can be replayed.","nodes":["keys","bob_app","alice_app"],"edges":["b_upload","a_fetch"],"tables":["keys.one_time"],"source":"S1, S2"},{"id":"hybrid-handshake","title":"Add a post-quantum KEM to the handshake (PQXDH)","why":"Traffic recorded today could be decrypted later by a quantum computer (harvest now, decrypt later). PQXDH adds an ML-KEM encapsulation to the X3DH Diffie-Hellman steps and feeds both into the KDF.","alternatives":["X3DH, Signal's earlier handshake with Diffie-Hellman only"],"cost":"Only secrecy against a passive quantum attacker is covered; authentication is still classical, so an active quantum attacker isn't covered.","nodes":["alice_lib","bob_lib","keys"],"edges":["a_fetch"],"tables":["keys.kem"],"source":"S2, S3"},{"id":"double-ratchet","title":"A new key for every message, healing on each reply (Double Ratchet)","why":"Hashing the chain forward gives each message its own key and makes old keys unrecoverable (forward secrecy). Mixing in a fresh Diffie-Hellman output whenever the parties take turns replaces a stolen chain key (break-in recovery).","cost":"The healing is classical: it doesn't help against an attacker with a quantum computer, and it works against a passive attacker only, not one who uses stolen keys to impersonate a party.","nodes":["alice_lib","bob_lib","alice_store","bob_store"],"edges":["a_store","b_gen"],"tables":["alice_store.sessions","alice_store.skipped"],"source":"S4, S7"},{"id":"spqr","title":"A sparse post-quantum ratchet, mixed in as the Triple Ratchet","why":"PQXDH protects only the start of a session. SPQR keeps adding ML-KEM secrets for the rest of it. ML-KEM keys and ciphertexts are over 1000 bytes against 32 for ECDH, so they are cut into erasure-coded pieces that ride on ordinary messages, and the ratchet advances one epoch at a time. Its key is mixed with the Double Ratchet's so an attacker has to break both.","alternatives":["Send a new post-quantum key every N messages","Send one every week"],"cost":"Post-quantum healing is slower, and dropped messages slow it further. Old clients mean a session may start without SPQR.","nodes":["alice_lib","bob_lib"],"edges":["a_lib","b_lib"],"source":"S7, S4"},{"id":"sealed-sender","title":"Hide the sender from the server (sealed sender)","why":"The server needs to know where a message goes, not who sent it. The sender's identity goes inside a two-layer envelope only the recipient can open, with a sender certificate to prove it.","cost":"The server can no longer rate-limit by sender, so delivery tokens take over abuse control, and by default only contacts can send sealed messages. Timing and IP metadata were still open in 2018.","nodes":["certs","alice_app","msgsvc","dir","bob_lib"],"edges":["a_cert","a_send","b_token"],"tables":["dir.tokens"],"source":"S6"},{"id":"per-device","title":"Encrypt separately for every device (Sesame)","why":"Each device has its own keys and sessions, so a message to Bob is encrypted once for each of his devices and once for each of Alice's own other devices; no private key is shared between devices.","cost":"No source states the cost. It follows that the work and data sent grow with the number of devices.","nodes":["alice_app","alice_other","msgsvc","mailbox"],"edges":["a_send","m_box","box_other"],"source":"S5"}],"failures":[{"id":"stale-devices","title":"Alice's view of Bob's devices is out of date","effect":"The server rejects the send and lists the old and new devices with their identity keys.","recovery":"Alice marks old devices stale, sets up sessions with new ones and retries, with a retry limit in case the server is malicious.","nodes":["msgsvc","alice_app","dir"],"edges":["m_reject","m_dir"],"source":"S5"},{"id":"prekeys-drained","title":"Bob's one-time prekeys run out","effect":"New sessions still start, but without a one-time prekey: forward secrecy then rests on the signed prekey's lifetime, the last-resort KEM prekey is used, and the first message could be replayed.","recovery":"The server tells Bob's phone when prekeys are low and it uploads more. The server should rate-limit bundle fetches so no one can drain them.","nodes":["keys","bob_app"],"edges":["a_fetch","b_upload"],"tables":["keys.one_time"],"source":"S1, S2"},{"id":"key-substitution","title":"A malicious server poses as Bob","effect":"It can't swap Bob's prekeys without breaking the signature, but it could hand out a different identity key and read what Alice sends to it.","recovery":"Only people comparing identity keys (safety numbers or QR codes) catch it. A changed identity key must prompt them to verify again.","detect":"A safety number change shown to Alice.","nodes":["keys","alice_app","alice_lib"],"edges":["a_fetch"],"source":"S1, S5"},{"id":"lost-messages","title":"Messages are lost, delayed or arrive out of order","effect":"Later messages still decrypt: the keys of missing ones are stored as skipped keys. If more are missing than MAX_SKIP allows, the phone raises an error instead.","recovery":"A skipped key is deleted when its message arrives, and unused ones after a while. SPQR's erasure coding rebuilds a key from any enough pieces.","nodes":["mailbox","alice_store","bob_store"],"edges":["box_bob","b_gen"],"tables":["bob_store.skipped"],"source":"S4, S7"},{"id":"cannot-decrypt","title":"A device can't decrypt a message","effect":"For example after a reinstall or restoring an old backup. The device discards the message and rolls back any state change.","recovery":"Optionally it sends an unencrypted retry request; the sender may start a fresh session and resend, a limited number of times.","nodes":["bob_lib","bob_app","alice_app"],"edges":["b_send","box_alice"],"source":"S5"},{"id":"device-compromise","title":"An attacker steals a phone's keys","effect":"They can read messages until the session heals, and could impersonate the owner. Deleted message keys stay safe, if the phone really erased them.","recovery":"The Double Ratchet heals once fresh Diffie-Hellman output flows, against a passive attacker only; SPQR adds healing against a future quantum attacker. The owner must replace the device's keys.","nodes":["alice_store","alice_lib"],"edges":["a_store"],"source":"S4, S7, S5"}],"lifecycles":[{"id":"one-time-prekey","title":"One-time prekey","table":"keys.one_time","column":"state","text":"Each one-time prekey is used for one session at most.","states":[{"id":"published","tone":"info"},{"id":"handed out","tone":"info"},{"id":"used","tone":"muted"}],"transitions":[{"from":"published","to":"handed out","label":"sent in one bundle, deleted from the server","by":"a_fetch"},{"from":"handed out","to":"used","label":"Bob decrypts the first message and deletes the private key","by":"bob_lib"}]},{"id":"session-status","title":"Session per device","table":"alice_store.sessions","column":"status","text":"Sesame keeps one active session per correspondent device and older inactive ones.","states":[{"id":"active","tone":"ok"},{"id":"inactive","tone":"info"},{"id":"stale","tone":"warn"},{"id":"deleted","tone":"muted"}],"transitions":[{"from":"active","to":"inactive","label":"a newer session is created","by":"alice_lib"},{"from":"inactive","to":"active","label":"it decrypts a message","by":"alice_lib"},{"from":"active","to":"stale","label":"the device or user is removed","by":"m_reject"},{"from":"stale","to":"deleted","label":"after a time limit","by":"alice_lib"}]}],"questions":[{"q":"Can Signal's server read my messages?","a":"No: it only ever holds public keys and ciphertext. What it could try is to pose as the other person with a new identity key, which comparing safety numbers catches.","show":"failure:key-substitution"},{"q":"How can Alice message Bob when his phone is off?","a":"Bob published signed prekeys in advance. Alice computes the shared secret from them alone and the message waits in his mailbox.","show":"first-message/1"},{"q":"Does the server know who sent a message?","a":"Not with sealed sender: the sender's identity is inside the envelope. The server checks a delivery token instead.","show":"decision:sealed-sender"},{"q":"Is Signal safe against quantum computers?","a":"Against recording now and decrypting later, yes as far as the sources say: PQXDH protects the handshake and SPQR the rest of the session. Authentication is still classical.","show":"decision:spqr"},{"q":"What if messages arrive out of order?","a":"The phone stores keys for the missing messages, up to a limit, and uses them when they arrive.","show":"conversation/5"},{"q":"Which cipher encrypts the message text itself?","a":"The sources don't settle it. The Double Ratchet spec recommends AES-256-CBC with HMAC or an SIV mode; the libsignal README lists AES-GCM among its primitives without saying where.","show":"node:alice_lib"}],"numbers":[{"label":"Shared secret SK","value":"32 bytes","why":"The output of the PQXDH KDF that seeds the ratchet.","source":"S1, S2"},{"label":"Signed prekey rotation","value":"about weekly or monthly","why":"The spec's suggestion; it bounds how long a session without a one-time prekey depends on one key.","source":"S1, S2"},{"label":"ML-KEM-768 key / ciphertext","value":"1184 / 1088 bytes","why":"Why SPQR sends them in pieces: ECDH values are 32 bytes.","source":"S7 (2025)"},{"label":"SPQR pieces","value":"37 for a key, 34 for a ciphertext","why":"Spread over ordinary messages with erasure coding.","source":"S7 (2025)"},{"label":"Skipped keys cap (example)","value":"1000 per session","why":"Limits the work a malicious sender can cause and the keys kept around.","source":"S4"},{"label":"Message key expansion","value":"80 bytes: 32 key, 32 HMAC key, 16 IV","why":"The spec's recommended AES-256-CBC with HMAC construction.","source":"S4"},{"label":"Delivery token","value":"96 bits","why":"Proof a sealed sender message is from someone with the profile key.","source":"S6 (2018)"},{"label":"PQXDH example KEM","value":"CRYSTALS-Kyber-1024","why":"The handshake's post-quantum part.","source":"S2"}],"glossary":[{"term":"Identity key","meaning":"A device's long-term key pair. Its public half is what safety numbers compare."},{"term":"Prekey","meaning":"A public key published to the server in advance so others can start a session while you are offline. Signed prekeys are reused for a while; one-time prekeys are used once."},{"term":"KEM","meaning":"Key encapsulation mechanism: one side encrypts a random secret to the other's public key. ML-KEM (formerly Kyber) is the post-quantum one Signal uses."},{"term":"PQXDH","meaning":"Post-Quantum Extended Diffie-Hellman: Signal's handshake, X3DH plus an ML-KEM step."},{"term":"Ratchet","meaning":"A key derivation that only moves forward: each step makes new keys, and old ones can't be recomputed."},{"term":"Forward secrecy","meaning":"Stealing keys today doesn't reveal messages from before."},{"term":"Break-in recovery","meaning":"Also post-compromise security: after keys are stolen, later messages become secret again once fresh secrets flow in."},{"term":"SPQR","meaning":"Sparse Post-Quantum Ratchet: an ML-KEM ratchet that advances now and then, sending its keys in pieces."},{"term":"Triple Ratchet","meaning":"The Double Ratchet and SPQR together, with their keys mixed into each message key."},{"term":"Sesame","meaning":"Signal's scheme for keeping sessions with every device of every contact."},{"term":"Sealed sender","meaning":"An envelope that hides the sender's identity from the server."},{"term":"Safety number","meaning":"A number or QR code derived from two people's identity keys, compared to check no one is in the middle."},{"term":"Harvest now, decrypt later","meaning":"Recording encrypted traffic today in the hope of breaking it with a future quantum computer."}],"caveats":["Era: the protocol as of 2025: PQXDH at session setup and the Triple Ratchet (Double Ratchet plus SPQR). Device handling comes from the 2017 Sesame spec and sealed sender from a 2018 post; no newer primary source restates them.","The server is drawn as five parts to explain what it does. The sources speak of \"the server\"; Sesame notes that the directory and mailboxes may be split across servers. The stores' tables group what the sources say each side keeps; they are not a published schema.","Conflict: X3DH (2016) was the original handshake. The 2023 PQXDH spec and post replace it for new chats, and the 2025 Double Ratchet spec names PQXDH. The page follows PQXDH.","Unknown: which cipher the apps use for message bodies. The spec recommends AES-256-CBC with HMAC or an SIV mode; the libsignal README lists AES-GCM without saying where.","Unknown: how many one-time prekeys a device uploads, and when it refills.","Unknown: how often SPQR completes a new epoch in practice.","Unknown: whether X3DH is now disabled for new chats, as the 2023 post planned.","Unknown: what today's sender certificate holds; the 2018 post says phone number, identity key and expiry.","Unknown: whether Signal uses the Double Ratchet's header encryption variant.","Unknown: how devices fetch from their mailboxes (connection, push or polling).","Out of scope: group messages, calls, attachments, backups, contact discovery and PIN recovery."]}</script>
+<script>
+/*
+ * blueprint layout engine.
+ *
+ * Places nodes on a grid and routes edges as orthogonal lines through the
+ * gutters between grid cells. The HTML renderer and the Node validator both
+ * run this file, so the warnings the validator prints match what renders.
+ *
+ * Exposes globalThis.BlueprintLayout = { compute, parseEnd, pointAt, DEFAULTS }.
+ */
+(function (root) {
+  "use strict";
+
+  var DEFAULTS = {
+    cellW: 200,
+    cellH: 88,
+    gapX: 88,
+    gapY: 56,
+    pad: 48,
+    laneGap: 7,
+    cornerRadius: 6,
+  };
+  var STORE_HEADER = 52;
+  var TABLE_ROW = 26;
+  var TABLE_PAD = 10;
+  var CHAR_TITLE = 7.4;
+  var CHAR_LABEL = 6.1;
+  var LABEL_H = 13;
+  var EPS = 0.01;
+
+  function int(v, d) {
+    return typeof v === "number" && isFinite(v) ? Math.floor(v) : d === undefined ? 0 : d;
+  }
+
+  function parseEnd(s) {
+    var str = String(s || "");
+    var i = str.indexOf(".");
+    return i < 0 ? { node: str, table: null } : { node: str.slice(0, i), table: str.slice(i + 1) };
+  }
+
+  function span(o) {
+    return {
+      c: Math.max(0, int(o.col)),
+      r: Math.max(0, int(o.row)),
+      cs: Math.max(1, int(o.colSpan, 1)),
+      rs: Math.max(1, int(o.rowSpan, 1)),
+    };
+  }
+
+  function dist(a, b) {
+    return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+  }
+
+  function f(n) {
+    return Math.round(n * 10) / 10;
+  }
+
+  function simplify(pts) {
+    var o = [];
+    pts.forEach(function (p) {
+      var l = o[o.length - 1];
+      if (l && Math.abs(l[0] - p[0]) < EPS && Math.abs(l[1] - p[1]) < EPS) return;
+      o.push([p[0], p[1]]);
+    });
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (var i = 1; i < o.length - 1; i++) {
+        var a = o[i - 1], b = o[i], c = o[i + 1];
+        var vx = Math.abs(a[0] - b[0]) < EPS && Math.abs(b[0] - c[0]) < EPS;
+        var hy = Math.abs(a[1] - b[1]) < EPS && Math.abs(b[1] - c[1]) < EPS;
+        if (vx || hy) {
+          o.splice(i, 1);
+          changed = true;
+          break;
+        }
+      }
+    }
+    return o;
+  }
+
+  function segHitsRect(p, q, r, inflate) {
+    var x1 = Math.min(p[0], q[0]), x2 = Math.max(p[0], q[0]);
+    var y1 = Math.min(p[1], q[1]), y2 = Math.max(p[1], q[1]);
+    return x2 > r.x - inflate && x1 < r.x + r.w + inflate && y2 > r.y - inflate && y1 < r.y + r.h + inflate;
+  }
+
+  function boxesOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  function pointAt(pts, frac) {
+    var total = 0, i;
+    for (i = 0; i < pts.length - 1; i++) total += dist(pts[i], pts[i + 1]);
+    var want = total * Math.max(0, Math.min(1, frac));
+    for (i = 0; i < pts.length - 1; i++) {
+      var d = dist(pts[i], pts[i + 1]);
+      if (want <= d || i === pts.length - 2) {
+        var t = d ? want / d : 0;
+        return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t];
+      }
+      want -= d;
+    }
+    return pts[0];
+  }
+
+  function pathD(pts, rad) {
+    var d = "M" + f(pts[0][0]) + " " + f(pts[0][1]);
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = pts[i - 1], c = pts[i], n = pts[i + 1];
+      var r = Math.min(rad, dist(p, c) / 2, dist(c, n) / 2);
+      var a = toward(c, p, r), b = toward(c, n, r);
+      d += " L" + f(a[0]) + " " + f(a[1]) + " Q" + f(c[0]) + " " + f(c[1]) + " " + f(b[0]) + " " + f(b[1]);
+    }
+    var l = pts[pts.length - 1];
+    return d + " L" + f(l[0]) + " " + f(l[1]);
+  }
+
+  function toward(from, to, r) {
+    var d = dist(from, to);
+    if (!d) return [from[0], from[1]];
+    return [from[0] + ((to[0] - from[0]) / d) * r, from[1] + ((to[1] - from[1]) / d) * r];
+  }
+
+  // Tries spots along every segment and keeps the one that covers the fewest
+  // nodes and earlier labels, preferring horizontal runs near the middle.
+  function placeLabel(pts, w, rects, placed) {
+    var total = 0, i;
+    for (i = 0; i < pts.length - 1; i++) total += dist(pts[i], pts[i + 1]);
+    var best = null, run = 0;
+    for (i = 0; i < pts.length - 1; i++) {
+      var p = pts[i], q = pts[i + 1], d = dist(p, q);
+      var horiz = Math.abs(p[1] - q[1]) < EPS;
+      [0.5, 0.3, 0.7, 0.15, 0.85].forEach(function (t) {
+        var cx = p[0] + (q[0] - p[0]) * t, cy = p[1] + (q[1] - p[1]) * t;
+        var spots = horiz ? [[cx, cy - 5], [cx, cy + 13]] : [[cx, cy + 3.5]];
+        spots.forEach(function (s) {
+          var box = { x: s[0] - w / 2, y: s[1] - 10, w: w, h: LABEL_H };
+          var sc = 0;
+          rects.forEach(function (o) { if (boxesOverlap(box, o.r)) sc += 1000; });
+          placed.forEach(function (lb) { if (boxesOverlap(box, lb.box)) sc += 800; });
+          if (!horiz) sc += 40;
+          if (horiz && d < w + 8) sc += 60;
+          sc += Math.abs((run + d * t) / (total || 1) - 0.5) * 60;
+          if (!best || sc < best.sc) best = { sc: sc, x: s[0], y: s[1] };
+        });
+      });
+      run += d;
+    }
+    return [best.x, best.y];
+  }
+
+  function compute(blueprint) {
+    var L = Object.assign({}, DEFAULTS, (blueprint && blueprint.layout) || {});
+    var warnings = [];
+    var nodesIn = (blueprint && blueprint.nodes) || [];
+    var zonesIn = (blueprint && blueprint.zones) || [];
+    var cols = 1, rows = 1;
+    nodesIn.concat(zonesIn).forEach(function (o) {
+      var s = span(o);
+      cols = Math.max(cols, s.c + s.cs);
+      rows = Math.max(rows, s.r + s.rs);
+    });
+    var sx = L.cellW + L.gapX, sy = L.cellH + L.gapY;
+    function X(c) { return L.pad + c * sx; }
+    function Y(r) { return L.pad + r * sy; }
+    function GX(g) { return X(g) - L.gapX / 2; }
+    function GY(g) { return Y(g) - L.gapY / 2; }
+
+    var out = {
+      width: L.pad * 2 + cols * sx - L.gapX,
+      height: L.pad * 2 + rows * sy - L.gapY,
+      cols: cols,
+      rows: rows,
+      nodes: {},
+      zones: [],
+      edges: {},
+      warnings: warnings,
+      config: L,
+    };
+
+    nodesIn.forEach(function (n) {
+      if (!n || !n.id) return;
+      var s = span(n);
+      var r = {
+        x: X(s.c), y: Y(s.r),
+        w: s.cs * L.cellW + (s.cs - 1) * L.gapX,
+        h: s.rs * L.cellH + (s.rs - 1) * L.gapY,
+        col: s.c, row: s.r, colSpan: s.cs, rowSpan: s.rs,
+        tables: {},
+      };
+      var tables = n.tables || [];
+      tables.forEach(function (t, i) {
+        r.tables[t.id] = { x: r.x + TABLE_PAD, y: r.y + STORE_HEADER + i * TABLE_ROW, w: r.w - 2 * TABLE_PAD, h: TABLE_ROW - 4 };
+      });
+      var need = STORE_HEADER + tables.length * TABLE_ROW + 4;
+      if (tables.length && need > r.h) {
+        warnings.push('node "' + n.id + '": ' + tables.length + " tables need " + need + "px but the box is " + r.h + "px tall; raise rowSpan");
+      }
+      var maxTitle = Math.floor((r.w - 24) / CHAR_TITLE);
+      if (n.title && n.title.length > maxTitle) {
+        warnings.push('node "' + n.id + '": title has ' + n.title.length + " chars and about " + maxTitle + " fit; it will be cut. Shorten it or raise colSpan");
+      }
+      out.nodes[n.id] = r;
+    });
+
+    zonesIn.forEach(function (z) {
+      var s = span(z);
+      out.zones.push({
+        id: z.id, label: z.label || "", style: z.style || "solid",
+        x: X(s.c) - 14, y: Y(s.r) - 30,
+        w: s.cs * L.cellW + (s.cs - 1) * L.gapX + 28,
+        h: s.rs * L.cellH + (s.rs - 1) * L.gapY + 44,
+      });
+    });
+
+    var rects = Object.keys(out.nodes).map(function (id) { return { id: id, r: out.nodes[id] }; });
+
+    function endInfo(end) {
+      var p = parseEnd(end);
+      var r = out.nodes[p.node];
+      if (!r) return null;
+      if (p.table && !r.tables[p.table]) return null;
+      return { id: p.node, r: r, t: p.table ? r.tables[p.table] : null };
+    }
+
+    function center(info) {
+      if (info.t) return [info.t.x + info.t.w / 2, info.t.y + info.t.h / 2];
+      return [info.r.x + info.r.w / 2, info.r.y + info.r.h / 2];
+    }
+
+    function anchor(info, side, t) {
+      var r = info.r;
+      if (info.t) {
+        var y = info.t.y + info.t.h / 2;
+        return side === "l" ? [info.t.x, y] : [info.t.x + info.t.w, y];
+      }
+      if (side === "l") return [r.x, r.y + r.h * t];
+      if (side === "r") return [r.x + r.w, r.y + r.h * t];
+      if (side === "t") return [r.x + r.w * t, r.y];
+      return [r.x + r.w * t, r.y + r.h];
+    }
+
+    function channel(info, side) {
+      var r = info.r;
+      if (side === "l") return { v: true, c: GX(r.col) };
+      if (side === "r") return { v: true, c: GX(r.col + r.colSpan) };
+      if (side === "t") return { v: false, c: GY(r.row) };
+      return { v: false, c: GY(r.row + r.rowSpan) };
+    }
+
+    function candidates(A, B, sA, sB, P, Q) {
+      var ca = channel(A, sA), cb = channel(B, sB), list = [], a = ca.c, b = cb.c, g, ms;
+      if (ca.v && cb.v) {
+        if (Math.abs(a - b) < EPS) list.push([P, [a, P[1]], [a, Q[1]], Q]);
+        else {
+          ms = [P[1], Q[1]];
+          for (g = 0; g <= out.rows; g++) ms.push(GY(g));
+          ms.forEach(function (m) { list.push([P, [a, P[1]], [a, m], [b, m], [b, Q[1]], Q]); });
+        }
+      } else if (!ca.v && !cb.v) {
+        if (Math.abs(a - b) < EPS) list.push([P, [P[0], a], [Q[0], a], Q]);
+        else {
+          ms = [P[0], Q[0]];
+          for (g = 0; g <= out.cols; g++) ms.push(GX(g));
+          ms.forEach(function (m) { list.push([P, [P[0], a], [m, a], [m, b], [Q[0], b], Q]); });
+        }
+      } else if (ca.v) {
+        list.push([P, [a, P[1]], [a, b], [Q[0], b], Q]);
+      } else {
+        list.push([P, [P[0], a], [b, a], [b, Q[1]], Q]);
+      }
+      return list;
+    }
+
+    function crossings(pts, A, B) {
+      var hit = [];
+      for (var i = 0; i < pts.length - 1; i++) {
+        for (var k = 0; k < rects.length; k++) {
+          var o = rects[k];
+          var own = o.id === A.id || o.id === B.id;
+          if (own && ((i === 0 && A.t) || (i === pts.length - 2 && B.t))) continue;
+          if (segHitsRect(pts[i], pts[i + 1], o.r, own ? -1 : 6)) hit.push(o.id);
+        }
+      }
+      return hit;
+    }
+
+    function score(pts, A, B) {
+      var len = 0;
+      for (var i = 0; i < pts.length - 1; i++) len += dist(pts[i], pts[i + 1]);
+      return len + (pts.length - 2) * 28 + crossings(pts, A, B).length * 5000;
+    }
+
+    function route(A, B, opt) {
+      var best = null;
+      var sidesA = opt.sA ? [opt.sA] : A.t ? ["l", "r"] : ["l", "r", "t", "b"];
+      var sidesB = opt.sB ? [opt.sB] : B.t ? ["l", "r"] : ["l", "r", "t", "b"];
+      sidesA.forEach(function (sA) {
+        sidesB.forEach(function (sB) {
+          var P = anchor(A, sA, opt.tA === undefined ? 0.5 : opt.tA);
+          var Q = anchor(B, sB, opt.tB === undefined ? 0.5 : opt.tB);
+          candidates(A, B, sA, sB, P, Q).forEach(function (c) {
+            var pts = simplify(c);
+            if (pts.length < 2) return;
+            var s = score(pts, A, B);
+            if (!best || s < best.s) best = { s: s, pts: pts, sA: sA, sB: sB };
+          });
+        });
+      });
+      return best;
+    }
+
+    function sideOf(info, s) {
+      if (!s) return undefined;
+      var v = String(s).charAt(0).toLowerCase();
+      if (info.t && v !== "l" && v !== "r") return undefined;
+      return "lrtb".indexOf(v) >= 0 ? v : undefined;
+    }
+
+    var routed = [];
+    ((blueprint && blueprint.edges) || []).forEach(function (e) {
+      if (!e || !e.id) return;
+      var A = endInfo(e.from), B = endInfo(e.to);
+      if (!A || !B || A.id === B.id) return;
+      var opt = { sA: sideOf(A, e.fromSide), sB: sideOf(B, e.toSide) };
+      var R = route(A, B, opt);
+      if (R) routed.push({ e: e, A: A, B: B, sA: R.sA, sB: R.sB, pts: R.pts, tA: 0.5, tB: 0.5 });
+    });
+
+    // Spread the ends that share a side of a node so arrows do not stack.
+    var groups = {};
+    routed.forEach(function (R, i) {
+      if (!R.A.t) (groups[R.A.id + ":" + R.sA] = groups[R.A.id + ":" + R.sA] || []).push({ i: i, end: "A" });
+      if (!R.B.t) (groups[R.B.id + ":" + R.sB] = groups[R.B.id + ":" + R.sB] || []).push({ i: i, end: "B" });
+    });
+    Object.keys(groups).forEach(function (k) {
+      var side = k.split(":")[1];
+      var axis = side === "l" || side === "r" ? 1 : 0;
+      var g = groups[k];
+      g.sort(function (a, b) {
+        var ra = routed[a.i], rb = routed[b.i];
+        var oa = center(a.end === "A" ? ra.B : ra.A)[axis], ob = center(b.end === "A" ? rb.B : rb.A)[axis];
+        return oa - ob || a.i - b.i;
+      });
+      g.forEach(function (m, idx) {
+        var t = (idx + 1) / (g.length + 1);
+        if (m.end === "A") routed[m.i].tA = t; else routed[m.i].tB = t;
+      });
+    });
+    routed.forEach(function (R) {
+      var again = route(R.A, R.B, { sA: R.sA, sB: R.sB, tA: R.tA, tB: R.tB });
+      if (again) R.pts = again.pts;
+    });
+
+    // Give edges that share a gutter their own lane.
+    var gxs = [], gys = [], g;
+    for (g = 0; g <= cols; g++) gxs.push(GX(g));
+    for (g = 0; g <= rows; g++) gys.push(GY(g));
+    function onLine(v, list) {
+      for (var i = 0; i < list.length; i++) if (Math.abs(v - list[i]) < EPS) return i;
+      return -1;
+    }
+    var lanes = {};
+    routed.forEach(function (R, ri) {
+      for (var s = 1; s <= R.pts.length - 3; s++) {
+        var p = R.pts[s], q = R.pts[s + 1], key = null;
+        if (Math.abs(p[0] - q[0]) < EPS && onLine(p[0], gxs) >= 0) key = "v" + onLine(p[0], gxs);
+        else if (Math.abs(p[1] - q[1]) < EPS && onLine(p[1], gys) >= 0) key = "h" + onLine(p[1], gys);
+        if (!key) continue;
+        lanes[key] = lanes[key] || [];
+        if (!lanes[key].some(function (u) { return u.ri === ri; })) lanes[key].push({ ri: ri, s: s });
+      }
+    });
+    Object.keys(lanes).forEach(function (key) {
+      var list = lanes[key];
+      if (list.length < 2) return;
+      var vertical = key.charAt(0) === "v";
+      var maxSpread = (vertical ? L.gapX : L.gapY) - 16;
+      var step = Math.min(L.laneGap, maxSpread / (list.length - 1));
+      list.forEach(function (u, idx) {
+        var off = (idx - (list.length - 1) / 2) * step;
+        var pts = routed[u.ri].pts;
+        var c = vertical ? 0 : 1;
+        pts[u.s][c] += off;
+        pts[u.s + 1][c] += off;
+      });
+    });
+
+    var labelBoxes = [];
+    routed.forEach(function (R) {
+      var e = R.e;
+      var hit = crossings(R.pts, R.A, R.B).filter(function (id) { return id !== R.A.id && id !== R.B.id; });
+      if (hit.length) {
+        warnings.push('edge "' + e.id + '" crosses node "' + hit[0] + '"; move a node, or set fromSide/toSide on the edge');
+      }
+      var label = null;
+      if (e.label) {
+        var w = String(e.label).length * CHAR_LABEL + 8, x, y;
+        if (typeof e.labelAt === "number") {
+          var pt = pointAt(R.pts, e.labelAt);
+          x = pt[0]; y = pt[1] + 3.5;
+        } else {
+          var pick = placeLabel(R.pts, w, rects, labelBoxes);
+          x = pick[0]; y = pick[1];
+        }
+        x += e.labelDx || 0;
+        y += e.labelDy || 0;
+        label = { x: x, y: y, w: w, box: { x: x - w / 2, y: y - 10, w: w, h: LABEL_H } };
+        rects.forEach(function (o) {
+          if (boxesOverlap(label.box, o.r)) warnings.push('edge "' + e.id + '": label overlaps node "' + o.id + '"; shorten it or set labelAt (0-1)');
+        });
+        labelBoxes.forEach(function (lb) {
+          if (boxesOverlap(label.box, lb.box)) warnings.push('edge "' + e.id + '": label overlaps the label of edge "' + lb.id + '"; set labelAt (0-1) on one of them');
+        });
+        labelBoxes.push({ id: e.id, box: label.box });
+      }
+      out.edges[e.id] = { pts: R.pts, d: pathD(R.pts, L.cornerRadius), label: label, fromSide: R.sA, toSide: R.sB };
+    });
+
+    return out;
+  }
+
+  root.BlueprintLayout = { compute: compute, parseEnd: parseEnd, pointAt: pointAt, DEFAULTS: DEFAULTS };
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
+<script>
+(function () {
+"use strict";
+const M = JSON.parse(document.getElementById("blueprint-data").textContent);
+const BL = BlueprintLayout;
+const LAY = BL.compute(M);
+const NS = "http://www.w3.org/2000/svg";
+const $ = (id) => document.getElementById(id);
+const svg = $("diagram"), seqSvg = $("seq"), svgbox = $("svgbox"), board = $("board");
+const W = LAY.width, H = LAY.height;
+
+const COLORS = ["red","orange","amber","green","teal","blue","purple","pink","gray"];
+const KIND = {actor:"ACTOR",ui:"WEB / UI",service:"SERVICE",api:"API",worker:"WORKER",job:"SCHEDULED JOB",function:"FUNCTION",queue:"QUEUE / TOPIC",store:"DATABASE",cache:"CACHE",bucket:"OBJECT STORAGE",search:"SEARCH INDEX",external:"EXTERNAL",device:"DEVICE"};
+const CYL = new Set(["store","cache","bucket","search"]);
+const arr = (v) => Array.isArray(v) ? v : [];
+const NODES = {}; arr(M.nodes).forEach((n) => { if (LAY.nodes[n.id]) NODES[n.id] = n; });
+const EDGES = {}; arr(M.edges).forEach((e) => { if (LAY.edges[e.id]) EDGES[e.id] = e; });
+const DECISIONS = {}; arr(M.decisions).forEach((d) => { if (d && d.id) DECISIONS[d.id] = d; });
+// A decision's ref is the design doc's id for it ("D17"), or a list whose first item is its own id and the rest folded into it.
+const refsOf = (d) => [].concat(d.ref || []).filter((x) => typeof x === "string");
+const REFS = {}; Object.values(DECISIONS).forEach((d) => refsOf(d).forEach((r) => { REFS[r] = d.id; }));
+const dName = (d) => (refsOf(d).length ? refsOf(d)[0] + " · " : "") + (d.title || d.id);
+const FAILURES = {}; arr(M.failures).forEach((f) => { if (f && f.id) FAILURES[f.id] = f; });
+const LIFECYCLES = arr(M.lifecycles).filter((l) => l && l.id);
+const STATES = (M.states && M.states.length) ? M.states : [{id:"data",label:"Data",color:"blue"},{id:"control",label:"Control and triggers",color:"gray",dashed:true}];
+const STATE = {}; STATES.forEach((s) => { STATE[s.id] = s; });
+const stateOf = (e) => STATE[e.state] || STATES[0];
+const colorVar = (c) => "var(--c-" + (COLORS.includes(c) ? c : "blue") + ")";
+const parseEnd = BL.parseEnd;
+const kindLabel = (n) => n.eyebrow || KIND[n.kind] || (n.kind ? String(n.kind).toUpperCase() : "COMPONENT");
+const tableOf = (nid, tid) => { const n = NODES[nid]; return n && arr(n.tables).find((t) => t.id === tid); };
+
+/* ---------- text helpers ---------- */
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function inline(s) {
+  let h = esc(s);
+  h = h.replace(/`([^`]+)`/g, "<code>$1</code>");
+  h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  return h;
+}
+function block(s) {
+  if (!s) return "";
+  const text = Array.isArray(s) ? s.join("\n\n") : String(s);
+  return text.split(/\n\s*\n/).map((para) => {
+    const lines = para.split("\n");
+    if (lines.every((l) => /^\s*[-*] /.test(l))) return "<ul>" + lines.map((l) => "<li>" + inline(l.replace(/^\s*[-*] /, "")) + "</li>").join("") + "</ul>";
+    return "<p>" + inline(lines.join(" ")) + "</p>";
+  }).join("");
+}
+function plain(s) { return String(s == null ? "" : Array.isArray(s) ? s.join(" ") : s).replace(/[`*]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim(); }
+function firstSentence(s, max) {
+  const p = plain(s); const m = /^(.+?[.!?])(\s|$)/.exec(p); let out = m ? m[1] : p;
+  max = max || 160; return out.length > max ? out.slice(0, max - 1) + "…" : out;
+}
+function fit(s, px, charW) {
+  s = String(s || ""); const max = Math.max(3, Math.floor(px / charW));
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
+}
+function wrap2(s, px, charW) {
+  const max = Math.max(3, Math.floor(px / charW)), words = String(s || "").split(/\s+/);
+  let a = "";
+  while (words.length && (a ? a.length + 1 : 0) + words[0].length <= max) a += (a ? " " : "") + words.shift();
+  if (!a) return [fit(words.join(" "), px, charW), ""];
+  return [a, words.length ? fit(words.join(" "), px, charW) : ""];
+}
+function fileUrl(f) {
+  const r = M.repo; if (!r || !f.path) return null;
+  const ref = r.ref || "HEAD";
+  if (r.fileUrl) return r.fileUrl.replace("{ref}", ref).replace("{path}", f.path).replace("{line}", f.line || 1);
+  if (r.url) return r.url.replace(/\/$/, "") + "/blob/" + ref + "/" + f.path + (f.line ? "#L" + f.line : "");
+  return null;
+}
+function filesHtml(files, title) {
+  if (!files || !files.length) return "";
+  return "<h3>" + esc(title || "Where in the code") + "</h3><ul class='files'>" + files.map((f) => {
+    if (typeof f === "string") f = {path: f};
+    const label = esc(f.path) + (f.line ? ":" + esc(f.line) : "");
+    const u = fileUrl(f);
+    const main = u && /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
+    return "<li>" + main + (f.note ? " <span>— " + inline(f.note) + "</span>" : "") + "</li>";
+  }).join("") + "</ul>";
+}
+function factsHtml(facts) {
+  if (!facts || !facts.length) return "";
+  return "<h3>Key facts</h3><table class='t'><tbody>" + facts.map((x) =>
+    `<tr><td>${inline(x.label)}</td><td><strong>${inline(x.value)}</strong>${x.source ? `<div class="src">${esc(x.source)}</div>` : ""}</td></tr>`).join("") + "</tbody></table>";
+}
+function calloutHtml(c) {
+  if (!c) return "";
+  const o = typeof c === "string" ? {text: c} : c;
+  return `<div class="callout ${esc(o.tone || "info")}">${inline(o.text)}</div>`;
+}
+function sourceHtml(s) { return s ? `<p class="hint" style="margin-top:12px">Source: <code>${esc(s)}</code></p>` : ""; }
+function decisionsHtml(list) {
+  if (!list || !list.length) return "";
+  return "<h3>Decisions</h3><div class='chips'>" + list.map((x) => {
+    const id = DECISIONS[x] ? x : REFS[x];
+    if (!id) return `<span class="chip static">${inline(x)}</span>`;
+    const d = DECISIONS[id], folded = x !== id && x !== refsOf(d)[0];
+    return `<button class="chip" data-open="decision:${esc(id)}">${esc((folded ? x + " → " : "") + dName(d))}</button>`;
+  }).join("") + "</div>";
+}
+function detailHtml(d) {
+  d = d || {};
+  return block(d.summary) + (d.points && d.points.length ? "<ul>" + d.points.map((p) => "<li>" + inline(p) + "</li>").join("") + "</ul>" : "")
+    + calloutHtml(d.callout) + factsHtml(d.facts) + filesHtml(d.files) + decisionsHtml(d.decisions)
+    + (d.links && d.links.length ? "<h3>Links</h3><ul>" + d.links.filter((l) => /^https?:/.test(l.url || "")).map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label || l.url)}</a></li>`).join("") + "</ul>" : "");
+}
+const FROM_SOURCES = !!(M.generated && M.generated.evidence === "public-sources");
+const NOT_VERIFIED = FROM_SOURCES ? "Not stated by a source" : "Not verified in code";
+const UNVERIFIED = FROM_SOURCES
+  ? "<div class='callout unverified'><strong>Not stated by a source.</strong> This is an inference from what the sources do say. Check it before you rely on it.</div>"
+  : "<div class='callout unverified'><strong>Not verified in code.</strong> This comes from a design document or an inference. Check it before you rely on it.</div>";
+function endName(end, html) {
+  const p = parseEnd(end), n = NODES[p.node], t = p.table && tableOf(p.node, p.table);
+  const base = (n && n.title) || p.node;
+  if (!html) return base + (t ? " › " + (t.name || t.id) : "");
+  return esc(base) + (t ? " › <code>" + esc(t.name || t.id) + "</code>" : "");
+}
+
+/* ---------- header ---------- */
+document.title = M.title || "System diagram";
+$("title").innerHTML = (M.tag ? `<span class="tag">${esc(M.tag)}</span>` : "") + esc(M.title || "System diagram");
+$("subtitle").textContent = M.subtitle || "";
+
+/* ---------- modules ---------- */
+// The build adds M.nav to each page of a guide split into modules. A page without it has no sidebar.
+const NAV = M.nav && Array.isArray(M.nav.modules) && M.nav.modules.length ? M.nav : null;
+const MODS = {}; if (NAV) NAV.modules.forEach((m) => { if (m && m.id) MODS[m.id] = m; });
+if (NAV) {
+  const cur = (id) => (NAV.current === id ? ' aria-current="page"' : "");
+  const nav = $("modnav");
+  nav.innerHTML = `<a class="home" href="${esc(NAV.root.href)}"${cur(null)}>${esc(NAV.root.title)}<small>Overview of all modules</small></a>`
+    + `<p class="eyebrow">Modules · ${NAV.modules.length}</p>`
+    + NAV.modules.map((m) => `<a href="${esc(m.href)}"${cur(m.id)} title="${esc(m.summary)}">${esc(m.title)}${m.summary ? `<small>${esc(m.summary)}</small>` : ""}</a>`).join("");
+  nav.hidden = false;
+  document.body.classList.add("has-nav");
+}
+if (NAV) $("modkeys").hidden = false;
+const moduleLink = (id) => (MODS[id] ? `<a class="modlink" href="${esc(MODS[id].href)}">Open the ${esc(MODS[id].title)} module &rarr;</a>` : "");
+
+/* ---------- map ---------- */
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function txt(parent, x, y, cls, s, anchor) { const t = el("text", {x, y, class: cls}, parent); if (anchor) t.setAttribute("text-anchor", anchor); t.textContent = s; return t; }
+
+svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+svg.style.minWidth = Math.round(Math.max(720, W * 0.62)) + "px";
+function markers(target, prefix) {
+  const defs = el("defs", {}, target);
+  const ids = {};
+  const mk = (id, color) => {
+    const m = el("marker", {id, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse"}, defs);
+    el("path", {d: "M0 1 L9 5 L0 9 z", style: "fill:" + color}, m);
+  };
+  STATES.forEach((s, i) => { ids[s.id] = prefix + "s" + i; mk(prefix + "s" + i, colorVar(s.color)); });
+  return {ids, mk};
+}
+const mapMarkers = markers(svg, "ar-");
+mapMarkers.mk("ar-mono", "var(--ctl)"); mapMarkers.mk("ar-accent", "var(--accent)"); mapMarkers.mk("ar-fail", "var(--c-red)");
+
+const gZones = el("g", {}, svg);
+LAY.zones.forEach((z) => {
+  const g = el("g", {class: "zone" + (z.style === "dashed" ? " dashed" : "")}, gZones);
+  el("rect", {x: z.x, y: z.y, width: z.w, height: z.h, rx: 14}, g);
+  txt(g, z.x + 14, z.y + 19, "zone-lbl", fit(z.label, z.w - 28, 7));
+});
+const gEdges = el("g", {}, svg);
+const gNodes = el("g", {}, svg);
+const gBadges = el("g", {"aria-hidden": "true"}, svg);
+const gPackets = el("g", {"aria-hidden": "true"}, svg);
+
+const edgeEls = {};
+const nodeEdges = {};
+Object.values(EDGES).forEach((e) => {
+  const L = LAY.edges[e.id], s = stateOf(e);
+  const g = el("g", {class: "edge" + (s.dashed ? " dashed" : ""), "data-id": e.id, style: "--ec:" + colorVar(s.color)}, gEdges);
+  el("path", {d: L.d, class: "hit"}, g);
+  const p = el("path", {d: L.d, class: "ln", "marker-end": `url(#${mapMarkers.ids[s.id]})`}, g);
+  if (e.bidirectional) p.setAttribute("marker-start", `url(#${mapMarkers.ids[s.id]})`);
+  if (L.label) txt(g, L.label.x, L.label.y, "lbl", e.label + (e.inferred ? " ?" : ""), "middle");
+  edgeEls[e.id] = {g, p, len: p.getTotalLength()};
+  [e.from, e.to].forEach((end) => { const nid = parseEnd(end).node; (nodeEdges[nid] = nodeEdges[nid] || []).push(e.id); });
+});
+
+const nodeEls = {}, tableEls = {};
+Object.values(NODES).forEach((n) => {
+  const r = LAY.nodes[n.id];
+  const kind = n.kind || "service";
+  const g = el("g", {class: "node" + (n.external || kind === "external" ? " external" : ""), "data-id": n.id, tabindex: "0", role: "button", "aria-label": (n.title || n.id) + (n.subtitle ? ", " + n.subtitle : "")}, gNodes);
+  const inner = r.w - 24;
+  const eyebrow = kindLabel(n);
+  let yy;
+  if (CYL.has(kind)) {
+    const ry = n.tables && n.tables.length ? 14 : 9;
+    const {x, y, w, h} = r;
+    el("path", {class: "box", d: `M${x} ${y + ry} A${w / 2} ${ry} 0 0 1 ${x + w} ${y + ry} V${y + h - ry} A${w / 2} ${ry} 0 0 1 ${x} ${y + h - ry} Z`}, g);
+    el("path", {class: "rim", d: `M${x} ${y + ry} A${w / 2} ${ry} 0 0 0 ${x + w} ${y + ry}`}, g);
+    yy = y + ry + 17;
+  } else {
+    el("rect", {class: "box", x: r.x, y: r.y, width: r.w, height: r.h, rx: kind === "actor" ? 18 : 8}, g);
+    yy = r.y + 17;
+  }
+  if (n.tables && n.tables.length) {
+    txt(g, r.x + 14, yy + 3, "kind", fit(eyebrow, inner / 2, 6.2));
+    txt(g, r.x + 14, yy + 19, "t", fit(n.title || n.id, inner, 7.4));
+    if (n.subtitle) txt(g, r.x + r.w - 14, yy + 19, "m", fit(n.subtitle, inner / 2.4, 6.3), "end");
+    n.tables.forEach((t) => {
+      const tr = r.tables[t.id];
+      const tg = el("g", {class: "tbl", "data-node": n.id, "data-table": t.id}, g);
+      el("rect", {x: tr.x, y: tr.y, width: tr.w, height: tr.h, rx: 4}, tg);
+      txt(tg, tr.x + 8, tr.y + tr.h / 2 + 4, "", fit(t.name || t.id, tr.w - (t.tag ? 70 : 16), 6.3));
+      if (t.tag) txt(tg, tr.x + tr.w - 8, tr.y + tr.h / 2 + 3.5, "tag", fit(String(t.tag).toUpperCase(), 60, 5.6), "end");
+      tableEls[n.id + "." + t.id] = tg;
+    });
+  } else {
+    txt(g, r.x + 12, yy, "kind", fit(eyebrow, inner, 6.2)); yy += 17;
+    txt(g, r.x + 12, yy, "t", fit(n.title || n.id, inner, 7.4)); yy += 15;
+    if (n.subtitle && yy < r.y + r.h - 6) { txt(g, r.x + 12, yy, "s", fit(n.subtitle, inner, 5.9)); yy += 15; }
+    if (n.meta && yy < r.y + r.h - 6) { txt(g, r.x + 12, yy, "m", fit(n.meta, inner, 6.3)); yy += 15; }
+    (n.lines || []).forEach((s) => { if (yy < r.y + r.h - 6) { txt(g, r.x + 12, yy, "m", fit("· " + s, inner, 6.3)); yy += 14; } });
+  }
+  if (MODS[n.module]) {
+    txt(g, r.x + r.w - 10, r.y + r.h - 9, "modmark", "\u2197", "end");
+    g.setAttribute("data-module", n.module);
+  }
+  if (n.inferred) {
+    const u = el("g", {class: "unv"}, g);
+    el("circle", {cx: r.x + r.w - 10, cy: r.y + 10, r: 7}, u);
+    txt(u, r.x + r.w - 10, r.y + 13.5, "", "?", "middle");
+  }
+  let bx = r.x + r.w - 6;
+  (n.badges || []).slice().reverse().forEach((b) => {
+    const label = typeof b === "string" ? b : b.label;
+    const w = label.length * 6 + 14; bx -= w;
+    const bg = el("g", {class: "badge"}, g);
+    el("rect", {x: bx, y: r.y - 9, width: w, height: 17, rx: 8}, bg);
+    txt(bg, bx + 7, r.y + 3, "", label);
+    bx -= 4;
+  });
+  nodeEls[n.id] = g;
+});
+
+/* ---------- flows ---------- */
+const FLOWS = [];
+const OV = M.overview || {};
+if (M.overview !== false) FLOWS.push({id: "overview", title: OV.tab || "Overview", overview: true, steps: [{title: OV.title || "How the system holds together", text: OV.text || "", all: true}]});
+arr(M.flows).forEach((f) => { if (f && f.steps && f.steps.length) FLOWS.push(f); });
+if (!FLOWS.length) FLOWS.push({id: "overview", title: "Overview", overview: true, steps: [{title: M.title || "", text: "", all: true}]});
+
+/* Animations: at most one per flow; without flows, an animation belongs to the overview. */
+const ANIMS = {}, ANIM_FOR = {};
+arr(M.animations).forEach((a) => {
+  if (!a || !a.id || typeof a.html !== "string") return;
+  ANIMS[a.id] = a;
+  (a.flows === undefined ? ["overview"] : arr(a.flows)).forEach((fid) => { if (!ANIM_FOR[fid]) ANIM_FOR[fid] = a; });
+});
+
+function addEnds(id, nodes, tables) {
+  const e = EDGES[id]; if (!e) return;
+  [e.from, e.to].forEach((end) => { const p = parseEnd(end); nodes.add(p.node); if (p.table) tables.add(p.node + "." + p.table); });
+}
+function setsFor(st) {
+  if (st.all) return {all: true};
+  const nodes = new Set(arr(st.nodes).filter((id) => NODES[id])), tables = new Set(arr(st.tables)), edges = new Set(arr(st.edges).filter((id) => EDGES[id]));
+  edges.forEach((id) => addEnds(id, nodes, tables));
+  tables.forEach((t) => nodes.add(parseEnd(t).node));
+  return {nodes, tables, edges};
+}
+function pathFor(f) {
+  const nodes = new Set(), tables = new Set(), edges = new Set(), stepOf = {};
+  if (f.overview) return {nodes, tables, edges, stepOf};
+  f.steps.forEach((st, si) => {
+    const s = setsFor(st);
+    s.nodes.forEach((x) => nodes.add(x)); s.tables.forEach((x) => tables.add(x));
+    s.edges.forEach((x) => { edges.add(x); if (!(x in stepOf)) stepOf[x] = si; });
+  });
+  return {nodes, tables, edges, stepOf};
+}
+const PATHS = FLOWS.map(pathFor);
+function setsForFocus(fc) {
+  const nodes = new Set(), tables = new Set(), edges = new Set();
+  if (fc.edge) { edges.add(fc.edge); addEnds(fc.edge, nodes, tables); return {nodes, tables, edges}; }
+  if (fc.decision || fc.failure) {
+    const o = fc.decision ? DECISIONS[fc.decision] : FAILURES[fc.failure];
+    arr(o.nodes).forEach((id) => { if (NODES[id]) nodes.add(id); });
+    arr(o.tables).forEach((t) => { tables.add(t); nodes.add(parseEnd(t).node); });
+    arr(o.edges).forEach((id) => { if (EDGES[id]) { edges.add(id); addEnds(id, nodes, tables); } });
+    return {nodes, tables, edges};
+  }
+  nodes.add(fc.node); if (fc.table) tables.add(fc.node + "." + fc.table);
+  Object.values(EDGES).forEach((e) => {
+    const a = parseEnd(e.from), b = parseEnd(e.to);
+    const match = (p) => p.node === fc.node && (!fc.table || p.table === fc.table);
+    if (match(a) || match(b)) { edges.add(e.id); addEnds(e.id, nodes, tables); }
+  });
+  return {nodes, tables, edges};
+}
+const appearsIn = {};
+FLOWS.forEach((f, fi) => f.steps.forEach((st, si) => {
+  if (st.all) return;
+  const s = setsFor(st);
+  s.nodes.forEach((id) => { (appearsIn[id] = appearsIn[id] || []).push([fi, si]); });
+  s.tables.forEach((id) => { (appearsIn["table:" + id] = appearsIn["table:" + id] || []).push([fi, si]); });
+  s.edges.forEach((id) => { (appearsIn["edge:" + id] = appearsIn["edge:" + id] || []).push([fi, si]); });
+}));
+const failuresOf = (kind, id) => Object.values(FAILURES).filter((f) => kind === "edge" ? arr(f.edges).includes(id) : kind === "table" ? arr(f.tables).includes(id) : arr(f.nodes).includes(id));
+
+/* ---------- state ---------- */
+let flow = 0, step = 0, focus = null, panel = "walk", view = "map", playing = false, playTimer = null, query = "";
+let activeEdges = [];
+
+const tabsEl = $("flowTabs");
+FLOWS.forEach((f, i) => {
+  const b = document.createElement("button");
+  b.className = "tab"; b.setAttribute("role", "tab"); b.textContent = f.title || f.id;
+  if (f.summary) b.title = f.summary;
+  b.onclick = () => { stopPlay(); setFlow(i, 0); };
+  tabsEl.appendChild(b);
+});
+
+const PANELS = [["walk", "Guide", "The overview, or the current step"], ["parts", "Parts", "Every component and table, and search"]];
+if (Object.keys(DECISIONS).length) PANELS.push(["why", "Why", "The design decisions and what they cost"]);
+if (Object.keys(FAILURES).length) PANELS.push(["fail", "Failures", "What happens when a part fails"]);
+if (arr(M.numbers).length || arr(M.glossary).length || LIFECYCLES.length) PANELS.push(["ref", "Reference", "Numbers, lifecycles and terms"]);
+if (M.access && arr(M.access.rows).length) PANELS.push(["access", M.access.tab || "Access", "Who can do what"]);
+PANELS.push(["sources", "Sources", "Where the facts come from, and what is not verified"]);
+const ptabs = $("ptabs");
+PANELS.forEach(([id, label, title]) => {
+  const b = document.createElement("button");
+  b.className = "ptab"; b.setAttribute("role", "tab"); b.dataset.p = id;
+  b.textContent = label; b.title = title;
+  b.onclick = () => { showPanel(id); };
+  ptabs.appendChild(b);
+});
+function showPanel(id) {
+  panel = id;
+  if (id === "access" && tBadges) { tBadges.checked = true; svg.classList.add("show-badges"); }
+  renderPanel();
+}
+
+/* toggles and legend */
+const toggles = $("toggles");
+function toggle(id, label, checked, title) {
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="checkbox" id="${id}"${checked ? " checked" : ""}> ${esc(label)}`;
+  if (title) l.title = title;
+  toggles.appendChild(l); return l.querySelector("input");
+}
+const hasBadges = Object.values(NODES).some((n) => n.badges && n.badges.length);
+const motionQ = window.matchMedia("(prefers-reduced-motion: reduce)");
+const tState = STATES.length > 1 ? toggle("tState", "Colour by data", true, "Colour each line by the kind of data it carries") : null;
+const tBadges = hasBadges ? toggle("tBadges", M.badgesLabel || "Show badges", false) : null;
+const tMotion = toggle("tMotion", "Moving packets", !motionQ.matches, "Animate data along the active lines");
+const tFollow = toggle("tFollow", "Zoom to step", false, "Zoom the map to the parts each step uses");
+if (tState) tState.onchange = () => { svg.classList.toggle("mono", !tState.checked); packets.forEach((p) => { p.el.style.fill = packetColor(p.id); }); };
+if (tBadges) tBadges.onchange = () => svg.classList.toggle("show-badges", tBadges.checked);
+tMotion.onchange = () => { if (view === "seq") renderSeq(); };
+tFollow.onchange = () => follow();
+
+const legend = $("legend");
+legend.innerHTML = STATES.map((s) => `<span><i class="${s.dashed ? "dash" : ""}" style="border-color:${colorVar(s.color)}"></i>${esc(s.label || s.id)}</span>`).join("")
+  + (FLOWS.some((f) => !f.overview) ? `<span><i class="num">1</i>Step that uses the line</span>` : "")
+  + (Object.values(NODES).some((n) => n.external || n.kind === "external") ? `<span><i class="box"></i>Outside the system</span>` : "")
+  + (Object.values(NODES).some((n) => n.inferred) || Object.values(EDGES).some((e) => e.inferred) ? `<span><i class="q">?</i> ${NOT_VERIFIED}</span>` : "");
+
+/* ---------- zoom and pan ---------- */
+let vb = {x: 0, y: 0, w: W, h: H}, vbAnim = 0;
+const zfit = $("zfit");
+function clampVB(v) {
+  const w = Math.max(W / 4, Math.min(W, v.w)), h = w * H / W;
+  return {w, h, x: Math.max(Math.min(0, W - w), Math.min(Math.max(0, W - w), v.x)), y: Math.max(Math.min(0, H - h), Math.min(Math.max(0, H - h), v.y))};
+}
+function applyVB() {
+  svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  if (!animActive()) zfit.textContent = Math.round(W / vb.w * 100) + "%";
+  svgbox.classList.toggle("zoomed", vb.w < W - 1);
+  syncPannable();
+}
+function setVB(target, animate) {
+  target = clampVB(target);
+  cancelAnimationFrame(vbAnim);
+  if (!animate || motionQ.matches) { vb = target; applyVB(); return; }
+  const from = Object.assign({}, vb), t0 = performance.now(), dur = 420;
+  const stepFn = (t) => {
+    const k = Math.min(1, (t - t0) / dur), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    vb = {x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, w: from.w + (target.w - from.w) * e, h: from.h + (target.h - from.h) * e};
+    applyVB();
+    if (k < 1) vbAnim = requestAnimationFrame(stepFn);
+  };
+  vbAnim = requestAnimationFrame(stepFn);
+}
+function toSvg(cx, cy) {
+  const m = svg.getScreenCTM(); if (!m) return {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2};
+  const p = svg.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(m.inverse());
+}
+function zoomAt(f, p) {
+  p = p || {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2};
+  const w = Math.max(W / 4, Math.min(W, vb.w * f)), k = w / vb.w;
+  setVB({x: p.x - (p.x - vb.x) * k, y: p.y - (p.y - vb.y) * k, w, h: w * H / W}, false);
+}
+// The buttons and keys zoom the animation when it shows, else the map.
+function zoomIn() { if (animActive()) zoomAnim(1.35, null, true); else setVB(zoomed(1 / 1.35), true); }
+function zoomOut() { if (animActive()) zoomAnim(1 / 1.35, null, true); else setVB(zoomed(1.35), true); }
+function zoomFit() { if (animActive()) setAZ({s: 1, x: 0, y: 0}, true); else setVB({x: 0, y: 0, w: W, h: H}, true); }
+$("zin").onclick = zoomIn;
+$("zout").onclick = zoomOut;
+zfit.onclick = zoomFit;
+
+/* ---------- full screen and present mode ---------- */
+// Full screen: the grid fills the window; the browser's full screen hides the
+// browser too, when it is allowed (a frame such as an artifact viewer may
+// block it). The whole page goes full screen so the hover tip still shows.
+// The button is hidden on small screens, where it gains nothing.
+// Present mode is full screen without the side panel, with the step text
+// under the diagram. Leaving it leaves full screen too, unless full screen
+// was on before.
+const gridEl = document.querySelector(".grid"), zfull = $("zfull"), presentBtn = $("present"), docEl = document.documentElement;
+const fsNative = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const isFs = () => gridEl.classList.contains("fs");
+const isPresent = () => document.body.classList.contains("present");
+let fsFromPresent = false;
+// In full screen the page header is covered, so the board bar gets a visible
+// way out, named for what it leaves.
+function syncExit() {
+  const b = $("fsExit");
+  b.hidden = !isFs() && !isPresent();
+  b.firstChild.textContent = isPresent() ? "Exit present" : "Exit full screen";
+  b.title = isPresent() ? "Leave present mode (Esc)" : "Leave full screen (Esc)";
+}
+function setFs(on) {
+  gridEl.classList.toggle("fs", on);
+  document.body.classList.toggle("fs-on", on);
+  zfull.setAttribute("aria-pressed", on ? "true" : "false");
+  zfull.title = on ? "Leave full screen (F)" : "Full screen (F)";
+  zfull.setAttribute("aria-label", on ? "Leave full screen" : "Full screen");
+  syncExit();
+}
+function enterFs() {
+  setFs(true);
+  const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+  if (req && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+    try { const p = req.call(docEl); if (p && p.catch) p.catch(() => {}); } catch (err) { /* stays in fill-the-window mode */ }
+  }
+}
+function exitFs() {
+  if (fsNative()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  setFs(false);
+}
+function setPresent(on) {
+  if (on === isPresent()) return;
+  document.body.classList.toggle("present", on);
+  presentBtn.setAttribute("aria-pressed", on ? "true" : "false");
+  presentBtn.title = on ? "Leave present mode (P)" : "Present mode, full screen (P)";
+  if (on) { fsFromPresent = !isFs(); if (fsFromPresent) enterFs(); }
+  else { if (fsFromPresent && isFs()) exitFs(); fsFromPresent = false; }
+  syncExit();
+}
+// The full screen button and F leave present mode and full screen together.
+function toggleFs() {
+  if (!isFs()) { enterFs(); return; }
+  fsFromPresent = false;
+  setPresent(false);
+  exitFs();
+}
+["fullscreenchange", "webkitfullscreenchange"].forEach((t) => document.addEventListener(t, () => {
+  if (fsNative() || !isFs()) return;
+  fsFromPresent = false;
+  setPresent(false);
+  setFs(false);
+}));
+zfull.onclick = toggleFs;
+// Leaves what is on top: present mode first, then full screen.
+$("fsExit").onclick = () => { if (isPresent()) setPresent(false); else if (isFs()) toggleFs(); };
+if (Math.max(screen.width, screen.height) < 1100) zfull.hidden = true;
+function zoomed(f) { const w = vb.w * f, cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2; return {x: cx - w / 2, y: cy - w * H / W / 2, w, h: w * H / W}; }
+// The wheel zooms about the point under the pointer. Wheeling out of a map that
+// already fits scrolls the page instead, so the map never traps the reader.
+// A sideways wheel or swipe pans: the zoomed view first, then the box's own
+// scroll (the map is wider than a narrow box). Line and page wheel deltas
+// (Firefox) are turned into pixels first.
+const wheelPx = (ev, d) => d * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1);
+const mapScale = () => Math.max(vb.w / svg.clientWidth, vb.h / (svg.clientHeight || svg.clientWidth * H / W));
+// Moves the view by (dx, dy) screen pixels; what the zoomed view can't take
+// scrolls the box. Returns whether anything moved.
+function panBy(dx, dy, from) {
+  from = from || {vb, left: svgbox.scrollLeft, top: svgbox.scrollTop};
+  const s = mapScale(), want = {x: from.vb.x + dx * s, y: from.vb.y + dy * s};
+  const before = {x: vb.x, y: vb.y, l: svgbox.scrollLeft, t: svgbox.scrollTop};
+  setVB({x: want.x, y: want.y, w: from.vb.w, h: from.vb.h}, false);
+  svgbox.scrollLeft = from.left + (want.x - vb.x) / s;
+  svgbox.scrollTop = from.top + (want.y - vb.y) / s;
+  return vb.x !== before.x || vb.y !== before.y || svgbox.scrollLeft !== before.l || svgbox.scrollTop !== before.t;
+}
+svgbox.addEventListener("wheel", (ev) => {
+  if (board.classList.contains("seq") || animActive()) return;
+  const dx = wheelPx(ev, ev.deltaX), dy = wheelPx(ev, ev.deltaY);
+  if (Math.abs(dx) > Math.abs(dy)) { if (panBy(dx, 0)) ev.preventDefault(); return; }
+  if (dy > 0 && vb.w >= W - 1) return;
+  ev.preventDefault();
+  zoomAt(Math.exp(dy * 0.0025), toSvg(ev.clientX, ev.clientY));
+}, {passive: false});
+// The map can be dragged when zoomed in or when it is bigger than its box.
+function canPan() { return vb.w < W - 1 || svgbox.scrollWidth > svgbox.clientWidth + 1 || svgbox.scrollHeight > svgbox.clientHeight + 1; }
+function syncPannable() { svgbox.classList.toggle("pannable", canPan()); }
+if (window.ResizeObserver) new ResizeObserver(syncPannable).observe(svgbox);
+let drag = null, suppressClick = false;
+svgbox.addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0 || !canPan() || board.classList.contains("seq") || animActive()) return;
+  drag = {x: ev.clientX, y: ev.clientY, from: {vb: Object.assign({}, vb), left: svgbox.scrollLeft, top: svgbox.scrollTop}, moved: false, id: ev.pointerId};
+});
+window.addEventListener("pointermove", (ev) => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+  if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+  if (!drag.moved) { drag.moved = true; svgbox.classList.add("grabbing"); hideTip(); }
+  panBy(-dx, -dy, drag.from);
+});
+["pointerup", "pointercancel"].forEach((t) => window.addEventListener(t, () => {
+  if (drag && drag.moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 0); }
+  drag = null; svgbox.classList.remove("grabbing");
+}));
+svgbox.addEventListener("click", (ev) => { if (suppressClick) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+function bboxOf(sets) {
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  const add = (x, y) => { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); };
+  sets.nodes.forEach((id) => { const r = LAY.nodes[id]; if (r) { add(r.x, r.y); add(r.x + r.w, r.y + r.h); } });
+  sets.edges.forEach((id) => { LAY.edges[id].pts.forEach((p) => add(p[0], p[1])); });
+  return x1 === Infinity ? null : {x: x1, y: y1, w: x2 - x1, h: y2 - y1};
+}
+function follow() {
+  if (!tFollow.checked || board.classList.contains("seq")) return;
+  const sets = focus ? setsForFocus(focus) : setsFor(cur());
+  const b = sets.all ? null : bboxOf(sets);
+  if (!b) { setVB({x: 0, y: 0, w: W, h: H}, true); return; }
+  const pad = 70, bw = b.w + pad * 2, bh = b.h + pad * 2;
+  const w = Math.min(W, Math.max(W / 2.4, bw, bh * W / H)), h = w * H / W;
+  setVB({x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h}, true);
+}
+applyVB();
+
+/* ---------- hover and tooltip ---------- */
+const tip = $("tip");
+let tipFor = null;
+function showTip(ev, html) {
+  if (ev.pointerType && ev.pointerType !== "mouse") return;
+  tip.innerHTML = html; tip.classList.add("show");
+  const pad = 14, r = tip.getBoundingClientRect();
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - pad;
+  tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+}
+function hideTip() { tip.classList.remove("show"); tipFor = null; }
+function tipNode(n) {
+  const s = n.detail && n.detail.summary;
+  return `<span class="k">${esc(kindLabel(n))}</span><b>${esc(n.title || n.id)}</b>${s ? `<span>${esc(firstSentence(s))}</span>` : ""}<em>${(nodeEdges[n.id] || []).length} connections · click for details</em>`;
+}
+function tipTable(nid, t) {
+  const s = t.detail && t.detail.summary;
+  return `<span class="k">Table in ${esc(NODES[nid].title || nid)}</span><b>${esc(t.name || t.id)}</b>${s ? `<span>${esc(firstSentence(s))}</span>` : ""}<em>click for columns and details</em>`;
+}
+function tipEdge(e) {
+  const s = e.detail && e.detail.summary;
+  return `<span class="k">${esc(stateOf(e).label || stateOf(e).id)}</span><b>${esc(e.label || e.id)}</b><span>${esc(endName(e.from))} ${e.bidirectional ? "↔" : "→"} ${esc(endName(e.to))}</span>${s ? `<span>${esc(firstSentence(s))}</span>` : ""}`;
+}
+function clearHover() { svg.classList.remove("hovering"); svg.querySelectorAll(".hl").forEach((x) => x.classList.remove("hl")); }
+function hoverNode(id, tableKey) {
+  clearHover(); svg.classList.add("hovering");
+  nodeEls[id].classList.add("hl");
+  (nodeEdges[id] || []).forEach((eid) => {
+    const e = EDGES[eid];
+    if (tableKey && e.from !== tableKey && e.to !== tableKey) return;
+    edgeEls[eid].g.classList.add("hl");
+    [e.from, e.to].forEach((end) => { const nid = parseEnd(end).node; if (nodeEls[nid]) nodeEls[nid].classList.add("hl"); });
+  });
+}
+svg.addEventListener("pointermove", (ev) => {
+  if (drag && drag.moved) return;
+  const tb = ev.target.closest(".tbl"), nd = ev.target.closest(".node"), ed = ev.target.closest(".edge");
+  let key = null, html = null;
+  if (tb) { key = "t:" + tb.dataset.node + "." + tb.dataset.table; const t = tableOf(tb.dataset.node, tb.dataset.table); html = tipTable(tb.dataset.node, t); if (tipFor !== key) hoverNode(tb.dataset.node, tb.dataset.node + "." + tb.dataset.table); }
+  else if (nd) { key = "n:" + nd.dataset.id; html = tipNode(NODES[nd.dataset.id]); if (tipFor !== key) hoverNode(nd.dataset.id); }
+  else if (ed) { key = "e:" + ed.dataset.id; html = tipEdge(EDGES[ed.dataset.id]); if (tipFor !== key) { clearHover(); svg.classList.add("hovering"); ed.classList.add("hl"); const e = EDGES[ed.dataset.id]; [e.from, e.to].forEach((end) => nodeEls[parseEnd(end).node].classList.add("hl")); } }
+  if (!key) { if (tipFor) { hideTip(); clearHover(); } return; }
+  tipFor = key; showTip(ev, html);
+});
+svg.addEventListener("pointerleave", () => { hideTip(); clearHover(); });
+
+/* ---------- render ---------- */
+const slider = $("slider"), stepnum = $("stepnum"), pbody = $("pbody"), caption = $("caption");
+function cur() { return FLOWS[flow].steps[step]; }
+function writeHash() { try { history.replaceState(null, "", "#" + FLOWS[flow].id + (step ? "/" + (step + 1) : "")); } catch (err) { /* file:// in some browsers */ } }
+function setFlow(i, s) {
+  flow = Math.max(0, Math.min(FLOWS.length - 1, i)); step = Math.max(0, Math.min(FLOWS[flow].steps.length - 1, s || 0)); focus = null;
+  writeHash(); render(); follow();
+}
+function setStep(s) {
+  step = Math.max(0, Math.min(FLOWS[flow].steps.length - 1, s)); focus = null;
+  writeHash(); render(); follow();
+}
+function seqActive() { return view === "seq" && !FLOWS[flow].overview && (!focus || !!focus.fromSeq); }
+function animActive() { return view === "anim" && !focus && !!ANIM_FOR[FLOWS[flow].id]; }
+const animEl = $("anim");
+function pageTheme() {
+  const r = document.documentElement;
+  return r.dataset.theme || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}
+// The frame is sandboxed without same-origin access, so the theme goes in by message.
+function sendAnimTheme() { if (animEl.contentWindow) animEl.contentWindow.postMessage({type: "blueprint-theme", theme: pageTheme()}, "*"); }
+animEl.addEventListener("load", () => { sendAnimTheme(); sendAnimZoom(); });
+function loadAnim(a) {
+  if (!a || animEl.dataset.id === a.id) return;
+  animEl.dataset.id = a.id;
+  setAZ({s: 1, x: 0, y: 0}, false);
+  animEl.title = "Animation: " + (a.title || a.id);
+  animEl.srcdoc = a.html;
+}
+
+/* Animation zoom and pan: the frame is scaled and moved inside the board, which
+   clips it. Inside the frame, a bridge script that the build adds sends the wheel,
+   drag and key events here. */
+let az = {s: 1, x: 0, y: 0}, aDrag = null;
+function clampAZ(v) {
+  const w = animEl.clientWidth, h = animEl.clientHeight, s = Math.max(1, Math.min(4, v.s));
+  if (!w || !h) return {s, x: v.x, y: v.y}; // hidden: keep the pan for when it shows again
+  return {s, x: Math.min(0, Math.max(w - w * s, v.x)), y: Math.min(0, Math.max(h - h * s, v.y))};
+}
+function sendAnimZoom() { if (animEl.contentWindow) animEl.contentWindow.postMessage({type: "blueprint-zoom", zoomed: az.s > 1.001}, "*"); }
+function zoomLabel() {
+  const on = animActive();
+  zfit.textContent = Math.round((on ? az.s : W / vb.w) * 100) + "%";
+  zfit.title = on ? "Fit the whole animation (0)" : "Fit the whole map (0)";
+}
+function setAZ(v, animate) {
+  const was = az.s > 1.001;
+  az = clampAZ(v);
+  animEl.style.transition = animate && !motionQ.matches ? "transform .35s ease" : "none";
+  animEl.style.transform = az.s > 1.001 ? `translate(${az.x}px,${az.y}px) scale(${az.s})` : "";
+  if (animActive()) zoomLabel();
+  if (was !== az.s > 1.001) sendAnimZoom();
+}
+// p is a point in the frame's own pixels; it stays where it is on screen.
+function zoomAnim(f, p, animate) {
+  if (!p) p = {x: (animEl.clientWidth / 2 - az.x) / az.s, y: (animEl.clientHeight / 2 - az.y) / az.s};
+  const s = Math.max(1, Math.min(4, az.s * f));
+  setAZ({s, x: az.x + p.x * (az.s - s), y: az.y + p.y * (az.s - s)}, animate);
+}
+function dragAnim(phase, x, y) {
+  if (phase === "down") { if (az.s > 1.001) { aDrag = {x, y, az: Object.assign({}, az)}; svgbox.classList.add("grabbing"); } return; }
+  if (!aDrag) return;
+  if (phase === "up") { aDrag = null; svgbox.classList.remove("grabbing"); return; }
+  setAZ({s: aDrag.az.s, x: aDrag.az.x + x - aDrag.x, y: aDrag.az.y + y - aDrag.y}, false);
+}
+const num = (v) => typeof v === "number" && Number.isFinite(v);
+window.addEventListener("message", (ev) => {
+  const m = ev.data;
+  if (ev.source !== animEl.contentWindow || !m || typeof m !== "object" || !animActive()) return;
+  if (m.type === "blueprint-wheel" && num(m.dy) && num(m.x) && num(m.y)) {
+    if (num(m.dx) && Math.abs(m.dx) > Math.abs(m.dy)) setAZ({s: az.s, x: az.x - m.dx, y: az.y}, false);
+    else zoomAnim(Math.exp(-m.dy * 0.0025), {x: m.x, y: m.y}, false);
+  }
+  else if (m.type === "blueprint-drag" && (m.phase === "up" || (num(m.x) && num(m.y)))) dragAnim(m.phase, m.x, m.y);
+  else if (m.type === "blueprint-key" && typeof m.key === "string" && m.key.length < 20) {
+    document.dispatchEvent(new KeyboardEvent("keydown", {key: m.key, ctrlKey: !!m.ctrlKey, metaKey: !!m.metaKey, altKey: !!m.altKey}));
+  }
+});
+// A drag that leaves the frame goes on in the page.
+window.addEventListener("pointermove", (ev) => { if (aDrag) dragAnim("move", ev.screenX, ev.screenY); });
+window.addEventListener("pointerup", () => { if (aDrag) dragAnim("up"); });
+// Full screen and window size change the frame's size, so its pan limits change too.
+if (window.ResizeObserver) new ResizeObserver(() => { if (az.s > 1.001) setAZ(az, false); }).observe(animEl);
+
+function render() {
+  const f = FLOWS[flow];
+  [...tabsEl.children].forEach((b, i) => b.setAttribute("aria-selected", i === flow ? "true" : "false"));
+  slider.max = f.steps.length - 1; slider.value = step;
+  stepnum.textContent = (step + 1) + " / " + f.steps.length;
+  $("prev").disabled = flow === 0 && step === 0;
+  $("next").disabled = flow === FLOWS.length - 1 && step === f.steps.length - 1;
+  $("prev").title = step === 0 && flow > 0 ? "Previous flow: " + FLOWS[flow - 1].title : "";
+  $("next").title = step === f.steps.length - 1 && flow < FLOWS.length - 1 ? "Next flow: " + FLOWS[flow + 1].title : "";
+  $("vSeq").disabled = !!f.overview;
+  $("vMap").setAttribute("aria-pressed", seqActive() ? "false" : "true");
+  $("vSeq").setAttribute("aria-pressed", seqActive() ? "true" : "false");
+  board.classList.toggle("seq", seqActive());
+  const anim = ANIM_FOR[f.id], animOn = animActive();
+  $("vAnim").hidden = !anim;
+  if (anim) $("vAnim").title = anim.title + " (A)";
+  $("vAnim").setAttribute("aria-pressed", animOn ? "true" : "false");
+  if (animOn) $("vMap").setAttribute("aria-pressed", "false");
+  board.classList.toggle("anim", animOn);
+  if (animOn) loadAnim(anim);
+  zoomLabel();
+
+  const sets = focus ? setsForFocus(focus) : setsFor(cur());
+  const all = !!sets.all;
+  const path = !focus && !all ? PATHS[flow] : null;
+  svg.classList.toggle("dim", !all);
+  svg.classList.toggle("failing", !!(focus && focus.failure));
+  Object.entries(nodeEls).forEach(([id, g]) => { g.classList.toggle("on", !all && sets.nodes.has(id)); g.classList.toggle("path", !!path && path.nodes.has(id)); });
+  Object.entries(tableEls).forEach(([id, g]) => g.classList.toggle("on", !all && sets.tables.has(id)));
+  Object.entries(edgeEls).forEach(([id, o]) => { o.g.classList.toggle("on", !all && sets.edges.has(id)); o.g.classList.toggle("path", !!path && path.edges.has(id)); });
+  drawStepBadges(path, sets);
+  activeEdges = focus && focus.failure ? [] : all ? Object.keys(edgeEls) : [...sets.edges];
+  resetPackets();
+  if (seqActive()) renderSeq();
+  renderPanel();
+}
+function drawStepBadges(path, sets) {
+  while (gBadges.firstChild) gBadges.firstChild.remove();
+  if (!path) return;
+  path.edges.forEach((id) => {
+    const L = LAY.edges[id], isCur = sets.edges.has(id);
+    const n = isCur ? step : path.stepOf[id];
+    let x, y;
+    if (L.label) { x = L.label.x - L.label.w / 2 - 8; y = L.label.y - 3.5; }
+    else { const p = BL.pointAt(L.pts, 0.5); x = p[0]; y = p[1]; }
+    const g = el("g", {class: "sbadge" + (isCur ? " cur" : "")}, gBadges);
+    el("circle", {cx: x, cy: y, r: 8}, g);
+    txt(g, x, y + 3.3, "", String(n + 1), "middle");
+  });
+}
+
+/* ---------- panel views ---------- */
+function moveHtml(id) {
+  const e = EDGES[id], s = stateOf(e);
+  const col = tState && !tState.checked ? "var(--accent)" : colorVar(s.color);
+  return `<button class="move" data-open="edge:${esc(id)}"><i class="${s.dashed ? "dash" : ""}" style="background-color:${col}"></i><span><b>${esc(e.label || id)}</b>${e.inferred ? " <em>?</em>" : ""} <em>· ${esc(s.label || s.id)}</em></span><span class="who">${endName(e.from, true)} ${e.bidirectional ? "&harr;" : "&rarr;"} ${endName(e.to, true)}</span></button>`;
+}
+function outlineHtml(f) {
+  return "<h3>Steps in this flow</h3><ol class='outline'>" + f.steps.map((st, i) =>
+    `<li class="${i === step ? "cur" : i < step ? "done" : ""}"><button data-goto="${flow}:${i}"><span class="n">${i + 1}</span><span>${esc(st.title || "Step " + (i + 1))}</span></button></li>`).join("") + "</ol>";
+}
+function questionsHtml() {
+  const qs = arr(M.questions);
+  if (!qs.length) return "";
+  return "<h3>Common questions</h3>" + qs.map((q) =>
+    `<details class="qa"><summary>${inline(q.q)}</summary><div>${block(q.a)}${q.show ? `<button class="linkbtn" data-show="${esc(q.show)}">Show me &rarr;</button>` : ""}</div></details>`).join("");
+}
+function stepView(compact) {
+  const f = FLOWS[flow], st = cur();
+  let h = `<p class="eyebrow">${esc(f.title)}${f.steps.length > 1 ? " · step " + (step + 1) + " of " + f.steps.length : ""}</p><h2>${esc(st.title || "")}</h2>`;
+  h += block(st.text) + calloutHtml(st.callout);
+  if (f.overview) {
+    if (arr(OV.points).length) h += "<h3>Key ideas</h3><ol class='keyideas'>" + OV.points.map((p) => "<li>" + inline(p) + "</li>").join("") + "</ol>";
+    if (compact) return h;
+    const rest = FLOWS.filter((x) => !x.overview);
+    if (rest.length) h += "<h3>Walk through a flow</h3><div class='flowlist'>" + rest.map((x) => `<button data-flow="${FLOWS.indexOf(x)}"><b>${esc(x.title)}</b>${x.summary ? `<span>${esc(x.summary)}</span>` : `<span>${x.steps.length} steps</span>`}</button>`).join("") + "</div>";
+    h += questionsHtml();
+    h += filesHtml(OV.files, "Start reading the code at");
+    h += "<p class='hint'>Hover a box to see what it talks to. Click any box, table or line for details. Press Play to run every flow in order.</p>";
+    return h;
+  }
+  const s = setsFor(st);
+  const edges = arr(st.edges).filter((id) => EDGES[id]);
+  if (edges.length) h += "<h3>What moves</h3><div class='moves'>" + edges.map(moveHtml).join("") + "</div>";
+  if (compact) return h;
+  const covered = new Set(), coveredT = new Set();
+  edges.forEach((id) => addEnds(id, covered, coveredT));
+  const extraN = [...s.nodes].filter((id) => !covered.has(id) && NODES[id]);
+  const extraT = [...s.tables].filter((id) => !coveredT.has(id));
+  if (extraN.length || extraT.length) h += "<h3>Also involved</h3><div class='chips'>" + extraN.map((id) => `<button class="chip" data-open="node:${esc(id)}">${esc(NODES[id].title || id)}</button>`).join("")
+    + extraT.map((id) => `<button class="chip" data-open="table:${esc(id)}">${endName(id, true)}</button>`).join("") + "</div>";
+  h += filesHtml(st.files);
+  h += outlineHtml(f);
+  return h;
+}
+function stepsList(key) {
+  const list = appearsIn[key];
+  if (!list || !list.length) return "";
+  return "<h3>Appears in</h3><ul class='files'>" + list.map(([fi, si]) => `<li><button class="linkbtn" data-goto="${fi}:${si}">${esc(FLOWS[fi].title)} · ${si + 1}. ${esc(FLOWS[fi].steps[si].title || "step " + (si + 1))}</button></li>`).join("") + "</ul>";
+}
+function failuresList(kind, id) {
+  const list = failuresOf(kind, id);
+  return list.length ? "<h3>If it fails</h3><div class='cards'>" + list.map(failCard).join("") + "</div>" : "";
+}
+function connectionsHtml(nid) {
+  const out = [], inc = [];
+  (nodeEdges[nid] || []).forEach((id) => { const e = EDGES[id]; (parseEnd(e.from).node === nid ? out : inc).push(id); });
+  const row = (id, dir) => { const e = EDGES[id], s = stateOf(e), other = dir === "out" ? e.to : e.from;
+    return `<button class="move" data-open="edge:${esc(id)}"><i class="${s.dashed ? "dash" : ""}" style="background-color:${colorVar(s.color)}"></i><span><b>${esc(e.label || id)}</b> <em>· ${esc(s.label || s.id)}</em></span><span class="who">${dir === "out" ? "to" : "from"} ${endName(other, true)}</span></button>`; };
+  let h = "";
+  if (out.length) h += "<h3>Sends to</h3><div class='moves'>" + out.map((id) => row(id, "out")).join("") + "</div>";
+  if (inc.length) h += "<h3>Receives from</h3><div class='moves'>" + inc.map((id) => row(id, "in")).join("") + "</div>";
+  return h;
+}
+function lifecycleHtml(l, withTitle) {
+  const st = {}; arr(l.states).forEach((s) => { st[s.id] = s; });
+  const pill = (id) => { const s = st[id] || {id}; return `<span class="pill ${esc(s.tone || "")}">${esc(s.label || s.id)}</span>`; };
+  const by = (t) => !t.by ? "" : NODES[t.by] ? ` <span class="by">by</span> <button class="chip" data-open="node:${esc(t.by)}">${esc(NODES[t.by].title || t.by)}</button>`
+    : EDGES[t.by] ? ` <span class="by">via</span> <button class="chip" data-open="edge:${esc(t.by)}">${esc(EDGES[t.by].label || t.by)}</button>` : "";
+  let h = "<div class='lc'>" + (withTitle ? `<h4>${esc(l.title || l.id)}</h4>` : "") + (l.column ? `<p class="subt">${l.table ? esc(endName(l.table)) + " · " : ""}<code>${esc(l.column)}</code></p>` : "") + block(l.text);
+  h += "<div class='pills'>" + arr(l.states).map((s) => pill(s.id)).join("") + "</div>";
+  if (arr(l.transitions).length) h += "<ul class='trans'>" + l.transitions.map((t) => `<li>${pill(t.from)}<span class="arrow">&rarr;</span>${pill(t.to)}${t.label ? " " + inline(t.label) : ""}${by(t)}</li>`).join("") + "</ul>";
+  return h + "</div>";
+}
+function decisionCard(d) { return `<button class="card" data-open="decision:${esc(d.id)}"><b>${esc(dName(d))}${d.inferred ? "<span class='unv'>?</span>" : ""}</b>${d.why ? `<span>${esc(firstSentence(d.why, 140))}</span>` : ""}</button>`; }
+function failCard(f) { return `<button class="card fail" data-open="failure:${esc(f.id)}"><b>${esc(f.title || f.id)}${f.inferred ? "<span class='unv'>?</span>" : ""}</b>${f.effect ? `<span>${esc(firstSentence(f.effect, 140))}</span>` : ""}</button>`; }
+function affectsHtml(o) {
+  const chips = arr(o.nodes).filter((id) => NODES[id]).map((id) => `<button class="chip" data-open="node:${esc(id)}">${esc(NODES[id].title || id)}</button>`)
+    .concat(arr(o.tables).map((id) => `<button class="chip" data-open="table:${esc(id)}">${endName(id, true)}</button>`))
+    .concat(arr(o.edges).filter((id) => EDGES[id]).map((id) => `<button class="chip" data-open="edge:${esc(id)}">${esc(EDGES[id].label || id)}</button>`));
+  return chips.length ? "<h3>Parts involved</h3><div class='chips'>" + chips.join("") + "</div>" : "";
+}
+function backLabel() { return FLOWS[flow].title; }
+function focusView() {
+  let h = `<button class="back" data-back="1">&larr; Back to ${esc(backLabel())}</button>`;
+  if (focus.decision) {
+    const d = DECISIONS[focus.decision];
+    h += `<p class="eyebrow">Decision</p><h2>${esc(dName(d))}</h2>`;
+    if (refsOf(d).length > 1) h += `<p class="hint">Also covers ${esc(refsOf(d).slice(1).join(", "))}</p>`;
+    if (d.inferred) h += UNVERIFIED;
+    h += (d.why ? "<h3>Why</h3>" + block(d.why) : "");
+    if (arr(d.alternatives).length) h += "<h3>Alternatives considered</h3><ul>" + d.alternatives.map((a) => "<li>" + inline(a) + "</li>").join("") + "</ul>";
+    if (d.cost) h += "<h3>What it costs</h3>" + block(d.cost);
+    return h + affectsHtml(d) + sourceHtml(d.source);
+  }
+  if (focus.failure) {
+    const f = FAILURES[focus.failure];
+    h += `<p class="eyebrow fail">What if</p><h2>${esc(f.title || f.id)}</h2>`;
+    if (f.inferred) h += UNVERIFIED;
+    if (f.effect) h += "<h3>What happens</h3>" + block(f.effect);
+    if (f.recovery) h += "<h3>How it recovers</h3>" + block(f.recovery);
+    if (f.detect) h += "<h3>How you notice</h3>" + block(f.detect);
+    return h + affectsHtml(f) + sourceHtml(f.source);
+  }
+  if (focus.edge) {
+    const e = EDGES[focus.edge], s = stateOf(e);
+    h += `<p class="eyebrow">Connection · ${esc(s.label || s.id)}</p><h2>${esc(e.label || e.id)}</h2>`;
+    h += `<p>${endName(e.from, true)} ${e.bidirectional ? "&harr;" : "&rarr;"} ${endName(e.to, true)}</p>`;
+    if (e.inferred) h += UNVERIFIED;
+    return h + detailHtml(e.detail) + failuresList("edge", e.id) + stepsList("edge:" + e.id);
+  }
+  const n = NODES[focus.node];
+  if (focus.table) {
+    const t = tableOf(n.id, focus.table) || {};
+    const key = n.id + "." + focus.table;
+    h += `<p class="eyebrow">Table in ${esc(n.title || n.id)}</p><h2><code>${esc(t.name || t.id)}</code></h2>`;
+    if (t.inferred) h += UNVERIFIED;
+    h += detailHtml(t.detail);
+    if (t.columns && t.columns.length) h += "<h3>Columns</h3><table class='t'><tbody>" + t.columns.map((c) => `<tr><td><code>${esc(c.name)}</code></td><td>${esc(c.type || "")}${c.note ? `<div class="src">${inline(c.note)}</div>` : ""}</td></tr>`).join("") + "</tbody></table>";
+    LIFECYCLES.filter((l) => l.table === key).forEach((l) => { h += "<h3>Lifecycle</h3>" + lifecycleHtml(l, true); });
+    const who = Object.values(EDGES).filter((e) => e.from === key || e.to === key);
+    if (who.length) h += "<h3>Read and written by</h3><div class='moves'>" + who.map((e) => moveHtml(e.id)).join("") + "</div>";
+    return h + failuresList("table", key) + stepsList("table:" + key);
+  }
+  h += `<p class="eyebrow">${esc(kindLabel(n))}</p><h2>${esc(n.title || n.id)}</h2>`;
+  if (n.subtitle) h += `<p class="subt">${esc(n.subtitle)}</p>`;
+  h += moduleLink(n.module);
+  if (n.inferred) h += UNVERIFIED;
+  h += detailHtml(n.detail);
+  if (n.tables && n.tables.length) h += "<h3>Tables</h3><div class='chips'>" + n.tables.map((t) => `<button class="chip" data-open="table:${esc(n.id)}.${esc(t.id)}">${esc(t.name || t.id)}</button>`).join("") + "</div>";
+  return h + connectionsHtml(n.id) + failuresList("node", n.id) + stepsList(n.id);
+}
+
+/* search index */
+const INDEX = [];
+(function buildIndex() {
+  const add = (kind, label, target, text, sub) => INDEX.push({kind, label, target, sub: sub || "", hay: (label + " " + plain(text)).toLowerCase()});
+  Object.values(NODES).forEach((n) => {
+    const d = n.detail || {};
+    add(kindLabel(n), n.title || n.id, "node:" + n.id, [n.subtitle, n.meta, (n.lines || []).join(" "), d.summary, (d.points || []).join(" "), (d.files || []).map((f) => f.path).join(" ")].join(" "), n.subtitle || firstSentence(d.summary, 90));
+    arr(n.tables).forEach((t) => add("Table", t.name || t.id, "table:" + n.id + "." + t.id, [t.tag, t.detail && t.detail.summary, arr(t.columns).map((c) => c.name + " " + (c.note || "")).join(" ")].join(" "), "in " + (n.title || n.id)));
+  });
+  Object.values(EDGES).forEach((e) => add("Line", e.label || e.id, "edge:" + e.id, [endName(e.from), endName(e.to), e.detail && e.detail.summary].join(" "), endName(e.from) + " → " + endName(e.to)));
+  FLOWS.forEach((f, fi) => { if (!f.overview) f.steps.forEach((st, si) => add("Step", st.title || f.title, f.id + "/" + (si + 1), [f.title, st.text].join(" "), f.title + " · step " + (si + 1))); });
+  Object.values(DECISIONS).forEach((d) => add("Decision", dName(d), "decision:" + d.id, [refsOf(d).join(" "), d.why, d.cost, arr(d.alternatives).join(" ")].join(" "), firstSentence(d.why, 90)));
+  Object.values(FAILURES).forEach((f) => add("Failure", f.title || f.id, "failure:" + f.id, [f.effect, f.recovery, f.detect].join(" "), firstSentence(f.effect, 90)));
+  arr(M.questions).forEach((q) => add("Question", q.q, q.show || "", q.a, firstSentence(q.a, 90)));
+  arr(M.glossary).forEach((g) => add("Term", g.term, "ref", g.meaning, firstSentence(g.meaning, 90)));
+  arr(M.numbers).forEach((x) => add("Number", x.label, "ref", [x.value, x.why].join(" "), String(x.value || "")));
+  Object.values(MODS).forEach((m) => add("Module", m.title, "module:" + m.id, m.summary, m.summary));
+})();
+function resultsHtml() {
+  const q = query.trim().toLowerCase();
+  let rows;
+  if (!q) {
+    const groups = {};
+    Object.values(NODES).forEach((n) => { (groups[kindLabel(n)] = groups[kindLabel(n)] || []).push(n); });
+    let h = "";
+    Object.keys(groups).forEach((k) => {
+      h += `<h3>${esc(k)}</h3><div class="results">` + groups[k].map((n) => `<button class="res" data-show="node:${esc(n.id)}">${esc(n.title || n.id)}${n.inferred ? "<span class='q'>?</span>" : ""}<small>${esc(n.subtitle || firstSentence(n.detail && n.detail.summary, 90))}</small></button>`).join("") + "</div>";
+    });
+    const tables = [];
+    Object.values(NODES).forEach((n) => arr(n.tables).forEach((t) => tables.push([n, t])));
+    if (tables.length) h += "<h3>Tables</h3><div class='chips'>" + tables.map(([n, t]) => `<button class="chip" data-open="table:${esc(n.id)}.${esc(t.id)}">${esc(t.name || t.id)}</button>`).join("") + "</div>";
+    return h;
+  }
+  const words = q.split(/\s+/).filter(Boolean);
+  rows = INDEX.filter((r) => words.every((w) => r.hay.includes(w)))
+    .sort((a, b) => (b.label.toLowerCase().includes(q) ? 1 : 0) - (a.label.toLowerCase().includes(q) ? 1 : 0)).slice(0, 40);
+  if (!rows.length) return "<p class='hint'>Nothing matches. Try a table name, a route or a word from a step.</p>";
+  return "<div class='results'>" + rows.map((r) => `<button class="res" data-show="${esc(r.target)}"><span class="k">${esc(r.kind)}</span>${esc(r.label)}<small>${esc(r.sub)}</small></button>`).join("") + "</div>";
+}
+function partsView() {
+  return `<p class="eyebrow">Every part</p><h2>Components</h2><input class="search" id="search" type="search" placeholder="Find a component, table, step or term" value="${esc(query)}" aria-label="Find"><div id="results">${resultsHtml()}</div>`;
+}
+function whyView() {
+  return "<p class='eyebrow'>Design</p><h2>Why it is built this way</h2><p class='hint'>Click a decision to see the parts it shaped.</p><div class='cards'>" + Object.values(DECISIONS).map(decisionCard).join("") + "</div>";
+}
+function failView() {
+  return "<p class='eyebrow fail'>What if</p><h2>When things fail</h2><p class='hint'>Click a failure to see what it breaks on the map.</p><div class='cards'>" + Object.values(FAILURES).map(failCard).join("") + "</div>";
+}
+function refView() {
+  let h = "<p class='eyebrow'>Reference</p><h2>Numbers, lifecycles and terms</h2>";
+  if (arr(M.numbers).length) h += "<h3>Numbers that matter</h3><table class='t'><thead><tr><th>What</th><th>Value</th></tr></thead><tbody>" + M.numbers.map((x) =>
+    `<tr><td>${inline(x.label)}${x.why ? `<div class="why">${inline(x.why)}</div>` : ""}</td><td><strong>${inline(x.value)}</strong>${x.source ? `<div class="src">${esc(x.source)}</div>` : ""}</td></tr>`).join("") + "</tbody></table>";
+  if (LIFECYCLES.length) h += "<h3>Lifecycles</h3>" + LIFECYCLES.map((l) => lifecycleHtml(l, true)).join("");
+  if (arr(M.glossary).length) h += "<h3>Glossary</h3><dl class='gl'>" + M.glossary.map((g) => `<dt>${esc(g.term)}</dt><dd>${inline(g.meaning)}</dd>`).join("") + "</dl>";
+  return h;
+}
+function accessView() {
+  const a = M.access;
+  let h = `<p class="eyebrow">Access</p><h2>${esc(a.title || "Who can do what")}</h2>` + block(a.text);
+  h += "<table class='t'><thead><tr><th></th>" + arr(a.columns).map((c) => `<th>${esc(c)}</th>`).join("") + "</tr></thead><tbody>";
+  h += a.rows.map((r) => "<tr><td>" + inline(r.label) + "</td>" + arr(r.cells).map((c) => {
+    const v = String(c); const yes = /^(yes|y|true|✓)$/i.test(v), no = /^(no|n|false|-|—)$/i.test(v);
+    return `<td class="${yes ? "y" : no ? "n" : ""}">${yes ? "✓" : no ? "—" : inline(v)}</td>`;
+  }).join("") + "</tr>").join("") + "</tbody></table>";
+  return h + block(a.note);
+}
+// The models of the latest recorded run (the plugin's Stop hook writes
+// generated.runs), the one that wrote the most first: "claude-opus-5-5" shows as
+// "Claude Opus 5.5", with the id in its tooltip.
+function modelName(id) {
+  const fast = / \(fast\)$/.test(id), base = id.replace(/ \(fast\)$/, "").replace(/\[.*\]$/, "");
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(base);
+  const name = m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? "." + m[3] : ""}` : base;
+  return name + (fast ? " (fast)" : "");
+}
+function modelsOf(g) {
+  const runs = Array.isArray(g.runs) ? g.runs.filter((r) => r && r.models && typeof r.models === "object") : [];
+  const run = runs[runs.length - 1];
+  if (!run) return [];
+  return Object.entries(run.models)
+    .sort((a, b) => ((b[1] && b[1].output) || 0) - ((a[1] && a[1].output) || 0))
+    .map(([id]) => ({id, name: modelName(id)}));
+}
+function sourcesView() {
+  const g = M.generated || {};
+  let h = "<p class='eyebrow'>Provenance</p><h2>Sources and caveats</h2>";
+  const rows = [];
+  if (g.date) rows.push(["Generated", esc(g.date)]);
+  const models = modelsOf(g);
+  if (models.length) rows.push([models.length > 1 ? "Models" : "Model", models.map((m) => `<span title="${esc(m.id)}">${esc(m.name)}</span>`).join(", ")]);
+  if (g.commit && !FROM_SOURCES) rows.push(["Commit", `<code>${esc(g.commit)}</code>`]);
+  if (g.branch && !FROM_SOURCES) rows.push(["Branch", `<code>${esc(g.branch)}</code>`]);
+  if (g.basis) rows.push(["Built from", esc(g.basis)]);
+  if (FROM_SOURCES) rows.push(["Evidence", "Published sources only, with no access to the code. Each fact links to the source that states it."]);
+  if (rows.length) h += "<table class='t'><tbody>" + rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("") + "</tbody></table>";
+  if (g.sources && g.sources.length) h += `<h3>${FROM_SOURCES ? "Sources" : "Documents read"}</h3><ul class='files'>` + g.sources.map((s) => {
+    const o = typeof s === "string" ? {label: s} : s;
+    return "<li>" + (o.url && /^https?:/.test(o.url) ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.label || o.url)}</a>` : esc(o.label || o.url || "")) + "</li>";
+  }).join("") + "</ul>";
+  const unv = [];
+  Object.values(NODES).forEach((n) => { if (n.inferred) unv.push(`<button class="chip" data-open="node:${esc(n.id)}">${esc(n.title || n.id)}</button>`); arr(n.tables).forEach((t) => { if (t.inferred) unv.push(`<button class="chip" data-open="table:${esc(n.id)}.${esc(t.id)}">${esc(t.name || t.id)}</button>`); }); });
+  Object.values(EDGES).forEach((e) => { if (e.inferred) unv.push(`<button class="chip" data-open="edge:${esc(e.id)}">${esc(e.label || e.id)}</button>`); });
+  Object.values(DECISIONS).forEach((d) => { if (d.inferred) unv.push(`<button class="chip" data-open="decision:${esc(d.id)}">${esc(dName(d))}</button>`); });
+  Object.values(FAILURES).forEach((f) => { if (f.inferred) unv.push(`<button class="chip" data-open="failure:${esc(f.id)}">${esc(f.title || f.id)}</button>`); });
+  if (unv.length) h += `<h3>${NOT_VERIFIED}</h3><div class='chips'>` + unv.join("") + "</div>";
+  if (arr(M.caveats).length) h += "<h3>Caveats</h3><ul>" + M.caveats.map((c) => "<li>" + inline(c) + "</li>").join("") + "</ul>";
+  if (!rows.length && !unv.length && !arr(M.caveats).length) h += "<p class='hint'>No provenance recorded.</p>";
+  return h;
+}
+function renderPanel() {
+  if (!PANELS.some((p) => p[0] === panel)) panel = "walk";
+  [...ptabs.children].forEach((b) => b.setAttribute("aria-selected", b.dataset.p === panel ? "true" : "false"));
+  const walk = focus ? focusView() : stepView(false);
+  caption.innerHTML = focus ? walk : stepView(true);
+  if (panel === "walk") pbody.innerHTML = walk;
+  else if (panel === "parts") pbody.innerHTML = partsView();
+  else if (panel === "why") pbody.innerHTML = whyView();
+  else if (panel === "fail") pbody.innerHTML = failView();
+  else if (panel === "ref") pbody.innerHTML = refView();
+  else if (panel === "access") pbody.innerHTML = accessView();
+  else pbody.innerHTML = sourcesView();
+  if (panel === "walk") pbody.scrollTop = 0;
+}
+pbody.addEventListener("input", (ev) => {
+  if (ev.target.id !== "search") return;
+  query = ev.target.value; $("results").innerHTML = resultsHtml();
+});
+pbody.addEventListener("keydown", (ev) => {
+  if (ev.target.id === "search" && ev.key === "Enter") { const first = pbody.querySelector("#results [data-show],#results [data-open]"); if (first) first.click(); }
+});
+function openFind() { stopPlay(); if (isPresent()) setPresent(false); panel = "parts"; renderPanel(); const s = $("search"); if (s) { s.focus(); s.select(); } }
+$("find").onclick = openFind;
+
+/* ---------- sequence ---------- */
+function renderSeq() {
+  while (seqSvg.firstChild) seqSvg.firstChild.remove();
+  const f = FLOWS[flow];
+  const parts = [], idx = {};
+  const addP = (nid) => { if (!(nid in idx) && NODES[nid]) { idx[nid] = parts.length; parts.push(nid); } };
+  const rows = [];
+  f.steps.forEach((st, si) => {
+    const es = arr(st.edges).filter((id) => EDGES[id]);
+    es.forEach((id) => { const e = EDGES[id], a = parseEnd(e.from), b = parseEnd(e.to); addP(a.node); addP(b.node); rows.push({si, kind: "msg", a, b, e}); });
+    const s = setsFor(st), covered = new Set(), coveredT = new Set();
+    es.forEach((id) => addEnds(id, covered, coveredT));
+    const extra = [...s.nodes].filter((id) => !covered.has(id)), extraT = [...s.tables].filter((id) => !coveredT.has(id));
+    if (!es.length || extra.length || extraT.length) {
+      const ns = es.length ? [...new Set(extra.concat(extraT.map((t) => parseEnd(t).node)))] : [...s.nodes];
+      ns.forEach(addP);
+      const text = es.length ? "also " + extra.map((id) => NODES[id].title || id).concat(extraT.map((t) => endName(t))).join(", ") : st.title || "";
+      rows.push({si, kind: "note", nodes: ns, text});
+    }
+  });
+  const leftW = 200, colW = 150, headH = 52, rowH = 36, gap = 12, pad = 16;
+  const cx = (nid) => leftW + idx[nid] * colW + colW / 2;
+  let y = headH + pad + 10;
+  const stepY = {};
+  rows.forEach((r, i) => {
+    if (!stepY[r.si]) { if (i) y += gap; stepY[r.si] = {y0: y - 6}; }
+    r.y = y + rowH / 2 + 4; y += rowH; stepY[r.si].y1 = y + 2;
+  });
+  const NW = leftW + parts.length * colW + pad, NH = y + pad + 6;
+  seqSvg.setAttribute("viewBox", `0 0 ${NW} ${NH}`);
+  seqSvg.style.maxWidth = Math.round(NW * 1.3) + "px";
+  seqSvg.style.minWidth = Math.round(Math.min(NW, Math.max(560, NW * 0.6))) + "px";
+  const mk = markers(seqSvg, "sq-ar-");
+  const gBand = el("g", {}, seqSvg), gLife = el("g", {}, seqSvg), gMsg = el("g", {}, seqSvg);
+  const stepG = {};
+  f.steps.forEach((st, si) => {
+    if (!stepY[si]) return;
+    const g = el("g", {class: "sq-step" + (si === step ? " on" : ""), "data-step": si}, gBand);
+    el("rect", {class: "sq-band", x: 4, y: stepY[si].y0, width: NW - 8, height: stepY[si].y1 - stepY[si].y0, rx: 8}, g);
+    const ng = el("g", {class: "sq-num"}, g);
+    el("circle", {cx: 22, cy: stepY[si].y0 + 18, r: 10}, ng);
+    txt(ng, 22, stepY[si].y0 + 21.5, "", String(si + 1), "middle");
+    const lines = wrap2(st.title || "Step " + (si + 1), leftW - 48, 6.1);
+    txt(g, 40, stepY[si].y0 + 22, "sq-st", lines[0]);
+    if (lines[1]) txt(g, 40, stepY[si].y0 + 36, "sq-st", lines[1]);
+    el("title", {}, g).textContent = st.title || "";
+    stepG[si] = el("g", {class: "sq-step" + (si === step ? " on" : ""), "data-step": si}, gMsg);
+  });
+  parts.forEach((nid) => {
+    const n = NODES[nid], x = cx(nid);
+    el("line", {class: "sq-life", x1: x, y1: headH + 8, x2: x, y2: NH - pad}, gLife);
+    const g = el("g", {class: "sq-head" + (n.external || n.kind === "external" ? " ext" : ""), "data-node": nid}, gLife);
+    el("rect", {x: x - colW / 2 + 8, y: 8, width: colW - 16, height: headH - 8, rx: n.kind === "actor" ? 16 : 7}, g);
+    txt(g, x, 25, "k", fit(kindLabel(n), colW - 28, 5.9), "middle");
+    txt(g, x, 42, "t", fit(n.title || nid, colW - 28, 6.9), "middle");
+  });
+  const anim = tMotion.checked && !motionQ.matches;
+  rows.forEach((r) => {
+    const parent = stepG[r.si];
+    if (r.kind === "note") {
+      const xs = r.nodes.map(cx), x1 = Math.min(...xs) - colW / 2 + 14, x2 = Math.max(...xs) + colW / 2 - 14;
+      const g = el("g", {class: "sq-note"}, parent);
+      el("rect", {x: x1, y: r.y - 14, width: x2 - x1, height: 22, rx: 5}, g);
+      txt(g, (x1 + x2) / 2, r.y + 1, "", fit(r.text, x2 - x1 - 12, 5.8), "middle");
+      return;
+    }
+    const e = r.e, s = stateOf(e), x1 = cx(r.a.node), x2 = cx(r.b.node), dir = x2 > x1 ? 1 : -1;
+    const g = el("g", {class: "sq-msg" + (s.dashed ? " dashed" : ""), "data-edge": e.id, style: "--ec:" + (tState && !tState.checked ? "var(--ctl)" : colorVar(s.color))}, parent);
+    const ax = x1 + dir * 4, bx = x2 - dir * 4;
+    el("line", {class: "hit", x1: ax, y1: r.y, x2: bx, y2: r.y}, g);
+    const ln = el("line", {class: "ln", x1: ax, y1: r.y, x2: bx, y2: r.y, "marker-end": `url(#${mk.ids[s.id]})`}, g);
+    if (e.bidirectional) ln.setAttribute("marker-start", `url(#${mk.ids[s.id]})`);
+    const label = (r.b.table ? (tableOf(r.b.node, r.b.table) || {}).name || r.b.table : r.a.table ? (tableOf(r.a.node, r.a.table) || {}).name || r.a.table : "");
+    txt(g, (ax + bx) / 2, r.y - 6, "", fit((label ? label + ": " : "") + (e.label || e.id) + (e.inferred ? " ?" : ""), Math.max(colW + 10, Math.abs(bx - ax) - 8), 6.4), "middle");
+    if (anim && r.si === step) {
+      const c = el("circle", {r: 4, cy: r.y, cx: ax, style: "fill:" + (tState && !tState.checked ? "var(--accent)" : colorVar(s.color)) + ";stroke:var(--panel);stroke-width:1.5"}, g);
+      el("animate", {attributeName: "cx", from: ax, to: bx, dur: Math.max(0.9, Math.abs(bx - ax) / 260) + "s", repeatCount: "indefinite"}, c);
+    }
+  });
+}
+seqSvg.addEventListener("click", (ev) => {
+  const m = ev.target.closest(".sq-msg"); if (m) { open("edge", m.dataset.edge, true); return; }
+  const h = ev.target.closest(".sq-head"); if (h) { open("node", h.dataset.node, true); return; }
+  const s = ev.target.closest(".sq-step"); if (s) { stopPlay(); setStep(+s.dataset.step); }
+});
+function setView(v) {
+  view = v; hideTip();
+  render();
+  if (v === "map") follow();
+}
+$("vMap").onclick = () => setView("map");
+$("vSeq").onclick = () => setView("seq");
+$("vAnim").onclick = () => setView("anim");
+
+/* ---------- packets ---------- */
+let packets = [], lastSpawn = {}, lastT = 0;
+function packetColor(id) {
+  if (tState && !tState.checked) return "var(--accent)";
+  return colorVar(stateOf(EDGES[id]).color);
+}
+function resetPackets() {
+  packets.forEach((p) => p.el.remove()); packets = []; lastSpawn = {};
+  const now = performance.now();
+  activeEdges.forEach((id, i) => { lastSpawn[id] = now - 1400 + i * 230; });
+}
+function tick(t) {
+  const dt = Math.min(64, t - (lastT || t)); lastT = t;
+  if (tMotion.checked && !board.classList.contains("seq")) {
+    const overview = FLOWS[flow].overview && !focus;
+    const period = overview ? 3400 : 1500;
+    activeEdges.forEach((id) => {
+      if (t - (lastSpawn[id] || 0) > period) {
+        lastSpawn[id] = t;
+        const e = EDGES[id], rev = e.bidirectional && Math.random() < 0.5;
+        const c = el("circle", {r: overview ? 3 : 4.2, style: "fill:" + packetColor(id) + ";stroke:var(--panel);stroke-width:1.5"}, gPackets);
+        packets.push({id, rev, p: 0, el: c});
+      }
+    });
+    const speed = overview ? 0.11 : 0.2;
+    packets = packets.filter((pk) => {
+      const ed = edgeEls[pk.id];
+      pk.p += dt / 1000 * speed * (380 / Math.max(120, ed.len)) * 1.4;
+      if (pk.p >= 1) { pk.el.remove(); return false; }
+      const pt = ed.p.getPointAtLength(ed.len * (pk.rev ? 1 - pk.p : pk.p));
+      pk.el.setAttribute("cx", pt.x); pk.el.setAttribute("cy", pt.y);
+      pk.el.setAttribute("opacity", pk.p < 0.08 ? pk.p / 0.08 : pk.p > 0.92 ? (1 - pk.p) / 0.08 : 1);
+      return true;
+    });
+  } else if (packets.length) { packets.forEach((p) => p.el.remove()); packets = []; }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+/* ---------- controls ---------- */
+const playBtn = $("play"), playLabel = playBtn.querySelector(".plabel"), playBar = playBtn.querySelector(".pbar");
+// The bar along the bottom of the button fills over the current step's dwell time.
+function runBar(ms) {
+  playBar.style.transition = "none"; playBar.style.transform = "scaleX(0)";
+  if (!ms) return;
+  void playBar.offsetWidth;
+  playBar.style.transition = "transform " + ms + "ms linear"; playBar.style.transform = "scaleX(1)";
+}
+function stopPlay() { playing = false; clearTimeout(playTimer); runBar(0); playLabel.innerHTML = "&#9654; Play"; playBtn.setAttribute("aria-label", "Play"); }
+function dwell() { const st = cur(); const n = plain(st.text).length + plain(st.title).length; return Math.min(14000, 4500 + n * 30); }
+function schedule() {
+  const ms = dwell(); runBar(ms);
+  playTimer = setTimeout(() => {
+    if (!playing) return;
+    if (step < FLOWS[flow].steps.length - 1) setStep(step + 1);
+    else if (flow < FLOWS.length - 1) setFlow(flow + 1, 0);
+    else { stopPlay(); return; }
+    schedule();
+  }, ms);
+}
+function play() {
+  if (playing) return stopPlay();
+  playing = true; playLabel.innerHTML = "&#10074;&#10074; Pause"; playBtn.setAttribute("aria-label", "Pause");
+  panel = "walk";
+  if (step === FLOWS[flow].steps.length - 1 && FLOWS[flow].steps.length > 1) setFlow(flow === FLOWS.length - 1 ? 0 : flow + 1, 0);
+  else if (FLOWS[flow].overview && FLOWS.length > 1) setFlow(flow + 1, 0);
+  else render();
+  schedule();
+}
+// Prev and Next carry on into the neighbouring flow from a flow's first or last step.
+function stepBy(d) {
+  const s = step + d;
+  if (s >= 0 && s < FLOWS[flow].steps.length) setStep(s);
+  else if (d > 0 && flow < FLOWS.length - 1) setFlow(flow + 1, 0);
+  else if (d < 0 && flow > 0) setFlow(flow - 1, FLOWS[flow - 1].steps.length - 1);
+}
+$("prev").onclick = () => { stopPlay(); stepBy(-1); };
+$("next").onclick = () => { stopPlay(); stepBy(1); };
+slider.oninput = () => { stopPlay(); setStep(+slider.value); };
+playBtn.onclick = play;
+presentBtn.onclick = () => setPresent(!isPresent());
+$("theme").onclick = () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark";
+  sendAnimTheme();
+};
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", sendAnimTheme);
+
+function open(kind, id, fromSeq) {
+  stopPlay(); panel = "walk"; hideTip();
+  if (kind === "node") focus = {node: id};
+  else if (kind === "table") { const p = parseEnd(id); focus = {node: p.node, table: p.table}; }
+  else if (kind === "edge") focus = {edge: id};
+  else if (kind === "decision" && DECISIONS[id]) focus = {decision: id};
+  else if (kind === "failure" && FAILURES[id]) focus = {failure: id};
+  else return;
+  if (fromSeq) focus.fromSeq = true;
+  render();
+  if (!fromSeq) follow();
+}
+function showTarget(t) {
+  if (!t) return;
+  if (t === "ref") { showPanel("ref"); return; }
+  if (t.startsWith("module:")) { const m = MODS[t.slice(7)]; if (m) location.href = m.href; return; }
+  if (t.startsWith("anim:")) {
+    const a = ANIMS[t.slice(5)]; if (!a) return;
+    const i = FLOWS.findIndex((f) => ANIM_FOR[f.id] === a); if (i < 0) return;
+    stopPlay(); panel = "walk"; view = "anim"; setFlow(i, 0); return;
+  }
+  const c = t.indexOf(":");
+  if (c > 0) { open(t.slice(0, c), t.slice(c + 1)); return; }
+  const [fid, s] = t.split("/");
+  const i = FLOWS.findIndex((f) => f.id === fid);
+  if (i >= 0) { stopPlay(); panel = "walk"; setFlow(i, s ? +s - 1 : 0); }
+}
+gNodes.addEventListener("click", (ev) => {
+  const tb = ev.target.closest(".tbl"); if (tb) { open("table", tb.dataset.node + "." + tb.dataset.table); return; }
+  const g = ev.target.closest(".node"); if (g) open("node", g.dataset.id);
+});
+gNodes.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter" && ev.key !== " ") return;
+  const g = ev.target.closest(".node"); if (!g) return;
+  ev.preventDefault(); ev.stopPropagation(); open("node", g.dataset.id);
+});
+gEdges.addEventListener("click", (ev) => { const g = ev.target.closest(".edge"); if (g) open("edge", g.dataset.id); });
+// A double click on a node that stands for a module opens that module's page.
+gNodes.addEventListener("dblclick", (ev) => { const g = ev.target.closest(".node[data-module]"); if (g) showTarget("module:" + g.dataset.module); });
+function onPanelClick(ev) {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.open) { const i = b.dataset.open.indexOf(":"); open(b.dataset.open.slice(0, i), b.dataset.open.slice(i + 1)); }
+  else if (b.dataset.show) showTarget(b.dataset.show);
+  else if (b.dataset.goto) { const [fi, si] = b.dataset.goto.split(":").map(Number); stopPlay(); panel = "walk"; setFlow(fi, si); }
+  else if (b.dataset.flow) { stopPlay(); setFlow(+b.dataset.flow, 0); }
+  else if (b.dataset.back) { focus = null; render(); follow(); }
+}
+pbody.addEventListener("click", onPanelClick);
+caption.addEventListener("click", onPanelClick);
+document.addEventListener("keydown", (ev) => {
+  if (ev.target.matches && ev.target.matches("input,select,textarea") && ev.target.type !== "range" && ev.target.type !== "checkbox") {
+    if (ev.key === "Escape") ev.target.blur();
+    return;
+  }
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (ev.key === "ArrowRight") { stopPlay(); stepBy(1); ev.preventDefault(); }
+  else if (ev.key === "ArrowLeft") { stopPlay(); stepBy(-1); ev.preventDefault(); }
+  else if (ev.key === " " && !(ev.target.closest && ev.target.closest(".node,button,summary"))) { ev.preventDefault(); play(); }
+  else if (ev.key === "Escape") { if (focus) { focus = null; render(); follow(); } else if (isPresent()) setPresent(false); else if (isFs()) toggleFs(); }
+  else if ((ev.key === "f" || ev.key === "F") && !zfull.hidden) toggleFs();
+  else if (ev.key === "p" || ev.key === "P") setPresent(!isPresent());
+  else if (ev.key === "s" || ev.key === "S") { if (!FLOWS[flow].overview) setView(view === "seq" ? "map" : "seq"); }
+  else if (ev.key === "a" || ev.key === "A") { if (ANIM_FOR[FLOWS[flow].id]) setView(animActive() ? "map" : "anim"); }
+  else if (ev.key === "/") { ev.preventDefault(); openFind(); }
+  else if (ev.key === "+" || ev.key === "=") zoomIn();
+  else if (ev.key === "-" || ev.key === "_") zoomOut();
+  else if (ev.key === "0") zoomFit();
+  else if (/^[1-9]$/.test(ev.key) && +ev.key <= FLOWS.length) { stopPlay(); setFlow(+ev.key - 1, 0); }
+});
+function fromHash() {
+  const m = /^#([^/]+)(?:\/(\d+))?$/.exec(location.hash || "");
+  if (!m) return false;
+  const i = FLOWS.findIndex((f) => f.id === decodeURIComponent(m[1]));
+  if (i < 0) return false;
+  flow = i; step = Math.max(0, Math.min(FLOWS[i].steps.length - 1, (+m[2] || 1) - 1)); focus = null;
+  return true;
+}
+window.addEventListener("hashchange", () => { if (fromHash()) { render(); follow(); } });
+fromHash();
+render();
+})();
+</script>
+</body>
+</html>

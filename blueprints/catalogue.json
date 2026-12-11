@@ -54,6 +54,18 @@
         "pub-sub",
         "messaging"
       ]
+    },
+    {
+      "slug": "signal-encryption",
+      "category": "messaging",
+      "oneliner": "How Signal locks each message on your phone so only the other person's phones can open it.",
+      "tags": [
+        "signal",
+        "encryption",
+        "end-to-end",
+        "post-quantum",
+        "messaging"
+      ]
     }
   ]
 }
