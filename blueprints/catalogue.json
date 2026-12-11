@@ -13,6 +13,10 @@
     {
       "id": "messaging",
       "title": "Messaging and real time"
+    },
+    {
+      "id": "marketplaces",
+      "title": "Marketplaces and logistics"
     }
   ],
   "exclude": [
@@ -77,6 +81,18 @@
         "end-to-end-encryption",
         "erlang",
         "messaging"
+      ]
+    },
+    {
+      "slug": "uber-ride-lifecycle",
+      "category": "marketplaces",
+      "oneliner": "How an Uber ride goes from request to match, live map, cancel or payment, and who can see it.",
+      "tags": [
+        "uber",
+        "dispatch",
+        "geospatial",
+        "payments",
+        "privacy"
       ]
     }
   ]
