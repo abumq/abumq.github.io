@@ -1,0 +1,1009 @@
+{
+  "schema": 1,
+  "title": "Photo sharing: how uploads, thumbnails and cleanup fit together",
+  "tag": "EXAMPLE",
+  "subtitle": "A made-up photo app, used to show what blueprint builds. Every name, file and number here is invented.",
+  "generated": {
+    "date": "2026-01-15",
+    "commit": "0000000example",
+    "basis": "Design doc, then spot-checked against the code",
+    "sources": [
+      {
+        "label": "docs/design/photo-pipeline.md"
+      }
+    ]
+  },
+  "layout": {
+    "gapX": 96
+  },
+  "states": [
+    {
+      "id": "user",
+      "label": "User content (photos)",
+      "color": "red"
+    },
+    {
+      "id": "meta",
+      "label": "Metadata and events",
+      "color": "blue"
+    },
+    {
+      "id": "control",
+      "label": "Triggers and control",
+      "color": "gray",
+      "dashed": true
+    }
+  ],
+  "zones": [
+    {
+      "id": "clients",
+      "label": "Clients",
+      "col": 0,
+      "row": 0,
+      "rowSpan": 4
+    },
+    {
+      "id": "managed",
+      "label": "Managed cloud services",
+      "col": 1,
+      "row": 0,
+      "colSpan": 2,
+      "style": "dashed"
+    },
+    {
+      "id": "backend",
+      "label": "Backend · Kubernetes",
+      "col": 1,
+      "row": 1,
+      "colSpan": 3,
+      "rowSpan": 3
+    },
+    {
+      "id": "vendors",
+      "label": "Third parties",
+      "col": 1,
+      "row": 4,
+      "colSpan": 3,
+      "style": "dashed"
+    }
+  ],
+  "overview": {
+    "title": "Upload once, process in the background, serve from the CDN",
+    "text": "The mobile app never sends photo bytes through the API. It asks the API for a signed upload URL and puts the file straight into object storage.\n\nStorage emits an event for each new object. A worker picks it up, checks it with a moderation service, writes thumbnails and marks the photo ready.\n\nA nightly job removes photos that users deleted more than 30 days ago.",
+    "points": [
+      "Photo bytes never pass through the API: the app uploads straight to object storage with a signed URL.",
+      "The `photos` row is the source of truth. Its `status` moves from `pending` to `ready` or `rejected`.",
+      "Everything after the upload is asynchronous and driven by storage events, so the worker must be idempotent.",
+      "Deletes are soft. The bytes stay for 30 days, then a nightly job removes them for good."
+    ],
+    "files": [
+      {
+        "path": "services/api/routes/uploads.ts",
+        "line": 42,
+        "note": "where an upload starts"
+      },
+      {
+        "path": "services/worker/main.go",
+        "line": 27,
+        "note": "the event consumer"
+      },
+      {
+        "path": "db/migrations/0002_photos.sql",
+        "line": 3,
+        "note": "the photos table"
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "app",
+      "kind": "actor",
+      "title": "Mobile app",
+      "subtitle": "iOS and Android",
+      "col": 0,
+      "row": 0,
+      "detail": {
+        "summary": "Asks the API for an upload URL, uploads the photo straight to storage, then polls the photo status until it is `ready`.",
+        "files": [
+          {
+            "path": "mobile/src/upload/useUpload.ts",
+            "line": 31,
+            "note": "upload flow"
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin",
+      "kind": "ui",
+      "title": "Moderator console",
+      "subtitle": "internal web app",
+      "col": 0,
+      "row": 3,
+      "detail": {
+        "summary": "Moderators review reported photos and remove them. Only users with the `moderator` role can open it.",
+        "files": [
+          {
+            "path": "web/admin/src/pages/Reports.tsx",
+            "line": 12
+          }
+        ]
+      }
+    },
+    {
+      "id": "cdn",
+      "kind": "external",
+      "title": "CDN",
+      "subtitle": "edge cache",
+      "meta": "cache TTL 1 day",
+      "col": 1,
+      "row": 0,
+      "external": true,
+      "inferred": true,
+      "detail": {
+        "summary": "Serves photos and thumbnails from the edge. The design doc gives a 1 day cache TTL; the CDN config is not in this repository, so the TTL is unverified."
+      }
+    },
+    {
+      "id": "bucket",
+      "kind": "bucket",
+      "title": "Object storage",
+      "subtitle": "photos and thumbnails",
+      "col": 2,
+      "row": 0,
+      "detail": {
+        "summary": "Holds the original photos under `originals/` and thumbnails under `thumbs/`. A new object under `originals/` sends an event to the uploads topic.",
+        "facts": [
+          {
+            "label": "Max upload size",
+            "value": "25 MB",
+            "source": "infra/storage.tf:18"
+          }
+        ],
+        "files": [
+          {
+            "path": "infra/storage.tf",
+            "line": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "api",
+      "kind": "service",
+      "title": "Photos API",
+      "subtitle": "REST, stateless",
+      "meta": "3 replicas",
+      "col": 1,
+      "row": 1,
+      "rowSpan": 2,
+      "badges": [
+        "auth"
+      ],
+      "lines": [
+        "POST /uploads",
+        "GET /photos/:id",
+        "DELETE /photos/:id"
+      ],
+      "detail": {
+        "summary": "Signs upload URLs, creates the `photos` row in state `pending`, and serves photo metadata. It never handles photo bytes.",
+        "points": [
+          "Signed URLs expire after 15 minutes.",
+          "Every route checks the session; moderator routes also check the role."
+        ],
+        "facts": [
+          {
+            "label": "Replicas",
+            "value": "3",
+            "source": "deploy/api.yaml:9"
+          }
+        ],
+        "files": [
+          {
+            "path": "services/api/routes/uploads.ts",
+            "line": 42,
+            "note": "signs the URL"
+          },
+          {
+            "path": "services/api/routes/photos.ts",
+            "line": 17
+          },
+          {
+            "path": "deploy/api.yaml",
+            "line": 9
+          }
+        ],
+        "decisions": [
+          "direct-upload"
+        ]
+      }
+    },
+    {
+      "id": "email",
+      "kind": "external",
+      "title": "Email provider",
+      "subtitle": "transactional email",
+      "col": 1,
+      "row": 4,
+      "external": true,
+      "detail": {
+        "summary": "Sends the 'your photo was removed' email when a moderator removes a photo.",
+        "files": [
+          {
+            "path": "services/api/notify/email.ts",
+            "line": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "topic",
+      "kind": "queue",
+      "title": "uploads topic",
+      "subtitle": "one event per new object",
+      "col": 2,
+      "row": 1,
+      "detail": {
+        "summary": "Storage publishes an object-created event here. Delivery is at least once, so the worker must be idempotent.",
+        "files": [
+          {
+            "path": "infra/pubsub.tf",
+            "line": 22
+          }
+        ]
+      }
+    },
+    {
+      "id": "worker",
+      "kind": "worker",
+      "title": "Thumbnail worker",
+      "subtitle": "consumes uploads topic",
+      "meta": "concurrency 8",
+      "col": 2,
+      "row": 2,
+      "detail": {
+        "summary": "For each event: checks the photo with the moderation API, writes three thumbnail sizes, then sets the photo to `ready` or `rejected`.",
+        "points": [
+          "Skips the event when the photo is already `ready` (idempotent).",
+          "Retries a failed moderation call 3 times, then leaves the message for redelivery."
+        ],
+        "facts": [
+          {
+            "label": "Concurrency",
+            "value": "8 messages",
+            "source": "services/worker/main.go:27"
+          }
+        ],
+        "files": [
+          {
+            "path": "services/worker/main.go",
+            "line": 27
+          },
+          {
+            "path": "services/worker/thumbs.go",
+            "line": 55,
+            "note": "resizes to 128, 512 and 1024 px"
+          }
+        ],
+        "decisions": [
+          "events-not-polling"
+        ]
+      }
+    },
+    {
+      "id": "cron",
+      "kind": "job",
+      "title": "Cleanup job",
+      "subtitle": "nightly at 02:00 UTC",
+      "col": 2,
+      "row": 3,
+      "detail": {
+        "summary": "Hard-deletes photos that were soft-deleted more than 30 days ago: the storage objects first, then the rows. Writes one audit entry per photo.",
+        "facts": [
+          {
+            "label": "Schedule",
+            "value": "0 2 * * *",
+            "source": "deploy/cleanup-cron.yaml:6"
+          },
+          {
+            "label": "Grace period",
+            "value": "30 days",
+            "source": "services/cleanup/main.go:14"
+          }
+        ],
+        "files": [
+          {
+            "path": "services/cleanup/main.go",
+            "line": 14
+          },
+          {
+            "path": "deploy/cleanup-cron.yaml",
+            "line": 6
+          }
+        ],
+        "decisions": [
+          "soft-delete"
+        ]
+      }
+    },
+    {
+      "id": "db",
+      "kind": "store",
+      "title": "Postgres",
+      "subtitle": "primary DB",
+      "col": 3,
+      "row": 1,
+      "rowSpan": 3,
+      "detail": {
+        "summary": "One database for all metadata. Photo bytes never go here.",
+        "files": [
+          {
+            "path": "db/migrations/0001_init.sql",
+            "line": 1
+          }
+        ]
+      },
+      "tables": [
+        {
+          "id": "users",
+          "name": "users",
+          "tag": "pii",
+          "detail": {
+            "summary": "Accounts and roles."
+          }
+        },
+        {
+          "id": "photos",
+          "name": "photos",
+          "tag": "core",
+          "detail": {
+            "summary": "One row per photo. `status` moves pending → ready or rejected. `deleted_at` marks a soft delete.",
+            "files": [
+              {
+                "path": "db/migrations/0002_photos.sql",
+                "line": 3
+              }
+            ]
+          },
+          "columns": [
+            {
+              "name": "id",
+              "type": "uuid"
+            },
+            {
+              "name": "owner_id",
+              "type": "uuid",
+              "note": "references users"
+            },
+            {
+              "name": "status",
+              "type": "text",
+              "note": "pending, ready, rejected"
+            },
+            {
+              "name": "deleted_at",
+              "type": "timestamptz",
+              "note": "soft delete"
+            }
+          ]
+        },
+        {
+          "id": "thumbnails",
+          "name": "thumbnails",
+          "tag": "derived",
+          "detail": {
+            "summary": "One row per photo and size, with the storage key."
+          }
+        },
+        {
+          "id": "reports",
+          "name": "reports",
+          "tag": "core",
+          "detail": {
+            "summary": "Abuse reports from users, for moderators to review."
+          }
+        },
+        {
+          "id": "audit_log",
+          "name": "audit_log",
+          "tag": "append",
+          "detail": {
+            "summary": "Append-only record of removals and hard deletes."
+          }
+        }
+      ]
+    },
+    {
+      "id": "moderation",
+      "kind": "external",
+      "title": "Moderation API",
+      "subtitle": "image classifier",
+      "col": 3,
+      "row": 4,
+      "external": true,
+      "detail": {
+        "summary": "Returns a safe or unsafe verdict for an image. The worker sends a signed URL, not the bytes.",
+        "files": [
+          {
+            "path": "services/worker/moderation.go",
+            "line": 20
+          }
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "app_api",
+      "from": "app",
+      "to": "api",
+      "state": "meta",
+      "label": "request upload URL",
+      "bidirectional": true
+    },
+    {
+      "id": "app_bucket",
+      "from": "app",
+      "to": "bucket",
+      "state": "user",
+      "label": "PUT photo"
+    },
+    {
+      "id": "api_photos",
+      "from": "api",
+      "to": "db.photos",
+      "state": "meta",
+      "label": "insert pending"
+    },
+    {
+      "id": "bucket_topic",
+      "from": "bucket",
+      "to": "topic",
+      "state": "control",
+      "label": "object created"
+    },
+    {
+      "id": "topic_worker",
+      "from": "topic",
+      "to": "worker",
+      "state": "control",
+      "label": "deliver"
+    },
+    {
+      "id": "worker_mod",
+      "from": "worker",
+      "to": "moderation",
+      "state": "user",
+      "label": "classify",
+      "bidirectional": true
+    },
+    {
+      "id": "worker_bucket",
+      "from": "worker",
+      "to": "bucket",
+      "state": "user",
+      "label": "write thumbs"
+    },
+    {
+      "id": "worker_thumbs",
+      "from": "worker",
+      "to": "db.thumbnails",
+      "state": "meta",
+      "label": "insert"
+    },
+    {
+      "id": "worker_photos",
+      "from": "worker",
+      "to": "db.photos",
+      "state": "meta",
+      "label": "set ready"
+    },
+    {
+      "id": "app_cdn",
+      "from": "app",
+      "to": "cdn",
+      "state": "user",
+      "label": "GET photo"
+    },
+    {
+      "id": "cdn_bucket",
+      "from": "cdn",
+      "to": "bucket",
+      "state": "user",
+      "label": "cache miss"
+    },
+    {
+      "id": "cron_photos",
+      "from": "cron",
+      "to": "db.photos",
+      "state": "meta",
+      "label": "find expired"
+    },
+    {
+      "id": "cron_bucket",
+      "from": "cron",
+      "to": "bucket",
+      "state": "control",
+      "label": "delete objects"
+    },
+    {
+      "id": "cron_audit",
+      "from": "cron",
+      "to": "db.audit_log",
+      "state": "meta",
+      "label": "audit"
+    },
+    {
+      "id": "admin_api",
+      "from": "admin",
+      "to": "api",
+      "state": "meta",
+      "label": "remove photo"
+    },
+    {
+      "id": "api_reports",
+      "from": "api",
+      "to": "db.reports",
+      "state": "meta",
+      "label": "close report"
+    },
+    {
+      "id": "api_email",
+      "from": "api",
+      "to": "email",
+      "state": "meta",
+      "label": "notify owner"
+    }
+  ],
+  "flows": [
+    {
+      "id": "upload",
+      "title": "Upload a photo",
+      "summary": "From tap to thumbnail, 6 steps",
+      "steps": [
+        {
+          "title": "The app asks for an upload URL",
+          "text": "The app calls `POST /uploads`. The API checks the session and signs a storage URL that expires after 15 minutes.",
+          "edges": [
+            "app_api"
+          ],
+          "files": [
+            {
+              "path": "services/api/routes/uploads.ts",
+              "line": 42
+            }
+          ]
+        },
+        {
+          "title": "The API records a pending photo",
+          "text": "The API inserts a `photos` row with status `pending` before it returns the URL, so every object in storage has a row.",
+          "edges": [
+            "api_photos"
+          ],
+          "files": [
+            {
+              "path": "services/api/routes/uploads.ts",
+              "line": 51,
+              "note": "insert before returning the URL"
+            }
+          ]
+        },
+        {
+          "title": "The app uploads straight to storage",
+          "text": "The photo goes from the phone to object storage with the signed URL. The API never sees the bytes, so it stays small and fast.",
+          "edges": [
+            "app_bucket"
+          ],
+          "callout": {
+            "tone": "ok",
+            "text": "Uploads up to 25 MB; storage rejects anything bigger."
+          }
+        },
+        {
+          "title": "Storage emits an event",
+          "text": "A new object under `originals/` publishes an event to the uploads topic. Delivery is at least once.",
+          "edges": [
+            "bucket_topic",
+            "topic_worker"
+          ],
+          "files": [
+            {
+              "path": "infra/pubsub.tf",
+              "line": 22
+            }
+          ]
+        },
+        {
+          "title": "The worker checks and resizes",
+          "text": "The worker sends a signed URL to the moderation API, then writes three thumbnail sizes back to storage.",
+          "edges": [
+            "worker_mod",
+            "worker_bucket"
+          ],
+          "files": [
+            {
+              "path": "services/worker/moderation.go",
+              "line": 20
+            },
+            {
+              "path": "services/worker/thumbs.go",
+              "line": 55
+            }
+          ]
+        },
+        {
+          "title": "The photo becomes ready",
+          "text": "The worker inserts the thumbnail rows and sets the photo to `ready`, or to `rejected` when moderation says no. The app sees the new status on its next poll.",
+          "edges": [
+            "worker_thumbs",
+            "worker_photos"
+          ],
+          "files": [
+            {
+              "path": "services/worker/main.go",
+              "line": 64,
+              "note": "status update"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "view",
+      "title": "View a photo",
+      "summary": "Served from the edge, 2 steps",
+      "steps": [
+        {
+          "title": "The app loads from the CDN",
+          "text": "Photo URLs point at the CDN. Most requests end here.",
+          "edges": [
+            "app_cdn"
+          ]
+        },
+        {
+          "title": "A cache miss reads storage",
+          "text": "On a miss the CDN fetches the object from storage and caches it. The TTL comes from the design doc and is not verified.",
+          "edges": [
+            "cdn_bucket"
+          ],
+          "callout": {
+            "tone": "unverified",
+            "text": "The CDN config is outside this repository."
+          }
+        }
+      ]
+    },
+    {
+      "id": "cleanup",
+      "title": "Nightly cleanup",
+      "summary": "Hard delete after 30 days, 3 steps",
+      "steps": [
+        {
+          "title": "Find expired photos",
+          "text": "At 02:00 UTC the job selects photos whose `deleted_at` is more than 30 days ago.",
+          "edges": [
+            "cron_photos"
+          ],
+          "files": [
+            {
+              "path": "services/cleanup/main.go",
+              "line": 14
+            }
+          ]
+        },
+        {
+          "title": "Delete the objects first",
+          "text": "It deletes the original and the thumbnails from storage. If this fails, the row stays and the next run tries again.",
+          "edges": [
+            "cron_bucket"
+          ]
+        },
+        {
+          "title": "Then delete rows and audit",
+          "text": "It deletes the rows and writes one `audit_log` entry per photo.",
+          "edges": [
+            "cron_audit"
+          ],
+          "tables": [
+            "db.photos"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "moderate",
+      "title": "Moderator removes a photo",
+      "summary": "Report to removal, 3 steps",
+      "steps": [
+        {
+          "title": "The moderator removes it",
+          "text": "The console calls `DELETE /photos/:id`. The API checks the `moderator` role.",
+          "edges": [
+            "admin_api"
+          ],
+          "files": [
+            {
+              "path": "services/api/routes/photos.ts",
+              "line": 17
+            }
+          ]
+        },
+        {
+          "title": "Soft delete and close the report",
+          "text": "The API sets `deleted_at` on the photo and closes the report. The cleanup job removes the bytes after 30 days.",
+          "edges": [
+            "api_reports"
+          ],
+          "tables": [
+            "db.photos"
+          ]
+        },
+        {
+          "title": "The owner gets an email",
+          "text": "The API asks the email provider to tell the owner why the photo was removed.",
+          "edges": [
+            "api_email"
+          ]
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "direct-upload",
+      "title": "Upload straight to storage",
+      "why": "Photos are up to 25 MB. Sending them through the API would tie up API replicas and memory for the whole upload. A signed URL lets storage take the bytes while the API only signs and records.",
+      "alternatives": [
+        "Stream the upload through the API",
+        "Multipart upload to the API, then copy to storage"
+      ],
+      "cost": "The API can't inspect the bytes before they land, so moderation has to run after the upload, in the worker.",
+      "nodes": [
+        "app",
+        "api",
+        "bucket"
+      ],
+      "edges": [
+        "app_api",
+        "app_bucket"
+      ],
+      "source": "docs/design/photo-pipeline.md"
+    },
+    {
+      "id": "events-not-polling",
+      "title": "React to storage events, not a polling loop",
+      "why": "Storage already publishes an event per new object. The worker starts within seconds of an upload and does no work when nobody uploads.",
+      "alternatives": [
+        "A job that polls for `pending` photos every minute"
+      ],
+      "cost": "Delivery is at least once, so the worker must skip photos that are already `ready`. A lost event leaves a photo `pending`; nothing sweeps those yet.",
+      "nodes": [
+        "topic",
+        "worker"
+      ],
+      "edges": [
+        "bucket_topic",
+        "topic_worker"
+      ],
+      "source": "services/worker/main.go:27"
+    },
+    {
+      "id": "soft-delete",
+      "title": "Soft delete, hard delete after 30 days",
+      "why": "Users and moderators make mistakes. Keeping the row and the bytes for 30 days lets support restore a photo.",
+      "cost": "Storage holds deleted photos for up to 30 days, and every read must filter on `deleted_at`.",
+      "nodes": [
+        "cron"
+      ],
+      "tables": [
+        "db.photos"
+      ],
+      "edges": [
+        "cron_photos",
+        "cron_bucket"
+      ],
+      "source": "services/cleanup/main.go:14"
+    }
+  ],
+  "failures": [
+    {
+      "id": "moderation-down",
+      "title": "The moderation API is down",
+      "effect": "New photos stay `pending`. The app keeps polling and shows a spinner. Existing photos are not affected.",
+      "recovery": "The worker retries 3 times, then leaves the message on the topic. When the API comes back, redelivery finishes the backlog.",
+      "detect": "The age of the oldest unacked message on the uploads topic grows.",
+      "nodes": [
+        "moderation",
+        "worker"
+      ],
+      "edges": [
+        "worker_mod",
+        "worker_photos"
+      ],
+      "source": "services/worker/moderation.go:20"
+    },
+    {
+      "id": "event-lost",
+      "title": "A storage event never arrives",
+      "effect": "The photo stays `pending` for good. The upload succeeded, so the user sees a photo that never finishes.",
+      "recovery": "None today. Nothing sweeps old `pending` rows.",
+      "nodes": [
+        "topic"
+      ],
+      "edges": [
+        "bucket_topic"
+      ],
+      "tables": [
+        "db.photos"
+      ],
+      "inferred": true
+    },
+    {
+      "id": "cleanup-fails",
+      "title": "The cleanup job fails halfway",
+      "effect": "Some objects are gone but their rows remain, or the reverse if the order changed.",
+      "recovery": "The job deletes objects before rows, and the next run picks up any row whose objects are already gone.",
+      "nodes": [
+        "cron"
+      ],
+      "edges": [
+        "cron_bucket",
+        "cron_photos"
+      ],
+      "source": "services/cleanup/main.go:31"
+    }
+  ],
+  "lifecycles": [
+    {
+      "id": "photo-status",
+      "title": "Photo status",
+      "table": "db.photos",
+      "column": "status",
+      "text": "Every photo row moves through these states. `deleted_at` is separate: any state can be soft deleted.",
+      "states": [
+        {
+          "id": "pending",
+          "label": "pending",
+          "tone": "info"
+        },
+        {
+          "id": "ready",
+          "label": "ready",
+          "tone": "ok"
+        },
+        {
+          "id": "rejected",
+          "label": "rejected",
+          "tone": "warn"
+        },
+        {
+          "id": "gone",
+          "label": "hard deleted",
+          "tone": "muted"
+        }
+      ],
+      "transitions": [
+        {
+          "from": "pending",
+          "to": "ready",
+          "label": "moderation passes",
+          "by": "worker_photos"
+        },
+        {
+          "from": "pending",
+          "to": "rejected",
+          "label": "moderation fails",
+          "by": "worker"
+        },
+        {
+          "from": "ready",
+          "to": "gone",
+          "label": "30 days after a soft delete",
+          "by": "cron"
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "q": "Why doesn't the API receive the photo?",
+      "a": "So the API stays small and fast. It signs a storage URL instead, and the app uploads straight to storage.",
+      "show": "decision:direct-upload"
+    },
+    {
+      "q": "How does the app know a photo is ready?",
+      "a": "It polls `GET /photos/:id` until `status` is `ready` or `rejected`. The worker sets the status.",
+      "show": "upload/6"
+    },
+    {
+      "q": "What happens if moderation is down?",
+      "a": "Photos stay `pending` and the uploads topic holds the events until the API comes back.",
+      "show": "failure:moderation-down"
+    },
+    {
+      "q": "Where is personal data stored?",
+      "a": "Account data is in `users` (tagged PII). Photos are user content in object storage.",
+      "show": "table:db.users"
+    }
+  ],
+  "badgesLabel": "Show auth checks",
+  "access": {
+    "title": "Who can do what",
+    "columns": [
+      "Anyone",
+      "Owner",
+      "Moderator"
+    ],
+    "rows": [
+      {
+        "label": "View a public photo",
+        "cells": [
+          "yes",
+          "yes",
+          "yes"
+        ]
+      },
+      {
+        "label": "Upload a photo",
+        "cells": [
+          "no",
+          "yes",
+          "yes"
+        ]
+      },
+      {
+        "label": "Delete own photo",
+        "cells": [
+          "no",
+          "yes",
+          "yes"
+        ]
+      },
+      {
+        "label": "Remove any photo",
+        "cells": [
+          "no",
+          "no",
+          "yes"
+        ]
+      }
+    ],
+    "note": "The API enforces every rule; the apps only hide buttons."
+  },
+  "numbers": [
+    {
+      "label": "Signed URL lifetime",
+      "value": "15 min",
+      "source": "services/api/routes/uploads.ts:44"
+    },
+    {
+      "label": "Max upload size",
+      "value": "25 MB",
+      "source": "infra/storage.tf:18"
+    },
+    {
+      "label": "Worker concurrency",
+      "value": "8",
+      "why": "Bounded by the moderation API rate limit.",
+      "source": "services/worker/main.go:27"
+    },
+    {
+      "label": "Hard delete after",
+      "value": "30 days",
+      "source": "services/cleanup/main.go:14"
+    }
+  ],
+  "glossary": [
+    {
+      "term": "Soft delete",
+      "meaning": "Set `deleted_at`; the row and bytes stay until the cleanup job runs."
+    },
+    {
+      "term": "Signed URL",
+      "meaning": "A time-limited URL that lets the holder upload or read one object."
+    }
+  ],
+  "caveats": [
+    "This is a made-up example. The files and line numbers do not exist."
+  ]
+}

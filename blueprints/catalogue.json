@@ -1,0 +1,59 @@
+{
+  "title": "Blueprints",
+  "intro": "Interactive guides to how software systems work: their parts, how data moves between them, and what breaks when a part fails.",
+  "link": {
+    "label": "Made with blueprint",
+    "url": "https://github.com/abumq/wolfpack/tree/main/blueprint"
+  },
+  "categories": [
+    {
+      "id": "recommendations",
+      "title": "Recommendation systems"
+    },
+    {
+      "id": "messaging",
+      "title": "Messaging and real time"
+    }
+  ],
+  "exclude": [
+    "photo-sharing-*"
+  ],
+  "blueprints": [
+    {
+      "slug": "instagram-recommendations",
+      "category": "recommendations",
+      "oneliner": "Why Instagram shows you the posts, Reels and accounts it does.",
+      "tags": [
+        "instagram",
+        "meta",
+        "ranking",
+        "machine-learning",
+        "feed"
+      ]
+    },
+    {
+      "slug": "youtube-recommendations",
+      "category": "recommendations",
+      "oneliner": "Why YouTube suggests the videos you see on Home, next to the player and in Shorts.",
+      "tags": [
+        "youtube",
+        "google",
+        "ranking",
+        "machine-learning",
+        "video"
+      ]
+    },
+    {
+      "slug": "slack-message-delivery",
+      "category": "messaging",
+      "oneliner": "How a Slack message gets onto every teammate's screen in about half a second.",
+      "tags": [
+        "slack",
+        "real-time",
+        "websockets",
+        "pub-sub",
+        "messaging"
+      ]
+    }
+  ]
+}

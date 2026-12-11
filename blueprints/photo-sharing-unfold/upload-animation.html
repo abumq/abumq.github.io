@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Upload, in motion</title>
+<style>
+:root{--bg:#f7f8fa;--fg:#1b2330;--muted:#5d6676;--line:#c9d0da;--box:#fff;--photo:#2f6fd6;--event:#c77a12;color-scheme:light}
+:root[data-theme="dark"]{--bg:#13171d;--fg:#e4e8ee;--muted:#9aa4b2;--line:#364050;--box:#1b2129;--photo:#8db0f5;--event:#f1b860;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#13171d;--fg:#e4e8ee;--muted:#9aa4b2;--line:#364050;--box:#1b2129;--photo:#8db0f5;--event:#f1b860;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+#stage{position:relative;height:calc(100% - 64px);min-height:260px}
+.box{position:absolute;top:40%;width:18%;height:64px;margin-top:-32px;border:1px solid var(--line);border-radius:10px;background:var(--box);display:flex;align-items:center;justify-content:center;font-weight:600}
+.dot{position:absolute;top:40%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;transition:left 1s ease,top 1s ease,opacity .5s}
+#photo{background:var(--photo)}#event{background:var(--event);opacity:0}
+#cap{padding:12px 16px;min-height:64px;color:var(--fg)}
+@media (prefers-reduced-motion:reduce){.dot{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="box" style="left:3%">App</div>
+  <div class="box" style="left:28%">Bucket</div>
+  <div class="box" style="left:53%">Topic</div>
+  <div class="box" style="left:78%">Worker</div>
+  <div class="dot" id="photo"></div>
+  <div class="dot" id="event"></div>
+</div>
+<div id="cap" aria-live="polite"></div>
+<script>
+addEventListener("message", (e) => { if (e.data && e.data.type === "blueprint-theme") document.documentElement.dataset.theme = e.data.theme; });
+const photo = document.getElementById("photo"), ev = document.getElementById("event"), cap = document.getElementById("cap");
+const at = (el, pct, show = 1) => { el.style.left = pct + "%"; el.style.opacity = show; };
+const scenes = [
+  () => { at(photo, 12); at(ev, 37, 0); cap.textContent = "The app has the photo and an upload URL from the API."; },
+  () => { at(photo, 37); cap.textContent = "It uploads the bytes straight to the bucket. The API never sees them."; },
+  () => { at(ev, 62); cap.textContent = "The bucket publishes an event: a new object exists."; },
+  () => { at(ev, 87); cap.textContent = "The worker takes the event, then reads the photo from the bucket."; },
+  () => { at(ev, 87, 0); cap.textContent = "It writes the thumbnail and marks the photo ready. Then it starts again."; },
+];
+let i = 0;
+scenes[0]();
+setInterval(() => { i = (i + 1) % scenes.length; scenes[i](); }, 2200);
+</script>
+</body>
+</html>

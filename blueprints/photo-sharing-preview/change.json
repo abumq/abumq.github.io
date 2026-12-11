@@ -1,0 +1,21 @@
+{
+  "against": "42",
+  "kind": "pr",
+  "label": "PR #42",
+  "title": "Dead-letter topic for uploads, drop owner emails",
+  "url": "https://github.com/example/photos/pull/42",
+  "base": "main",
+  "baseCommit": "0000000example",
+  "headCommit": "1111111example",
+  "mergeBase": "0000000example",
+  "summary": "Failed upload events now go to a dead-letter topic instead of retrying forever, the worker runs twice as many jobs at once, and moderators no longer email the photo owner.",
+  "points": [
+    "A poison message can no longer block the uploads topic.",
+    "Owners are not told when a moderator removes their photo."
+  ],
+  "files": [
+    "infra/pubsub.tf",
+    "services/worker/main.go",
+    "services/api/moderation.ts"
+  ]
+}

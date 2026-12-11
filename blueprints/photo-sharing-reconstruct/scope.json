@@ -1,0 +1,8 @@
+{
+  "subject": "Photo sharing backend",
+  "paths": ["services", "db/migrations", "infra"],
+  "commit": "4f9c2e1",
+  "tier": "small",
+  "measured": { "files": 64, "lines": 7420, "testFiles": 21, "testLines": 3180, "byLanguage": { "go": 4210, "ts": 2350, "sql": 410, "tf": 450 } },
+  "selected": []
+}

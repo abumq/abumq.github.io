@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="generator" content="blueprint reconstruct">
+<title>Photo sharing backend: reconstruction design</title>
+<style>
+/* Layout: an engineering design doc. A sticky contents rail on the left, one reading column on the right. */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #19212d; --muted: #586273; --line: #dce1e8;
+  --accent: #2b5aa8; --accent-soft: #e7edf8; --code-bg: #eef1f5;
+  --warn: #8f5200; --warn-soft: #fbf0dc; --crit: #a8281d; --crit-soft: #fbe7e5; --ok: #1f6b3a; --ok-soft: #e2f3e8;
+  --font-text: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161c; --surface: #191f27; --fg: #e3e7ed; --muted: #9ba5b3; --line: #2a323e;
+    --accent: #8db0f5; --accent-soft: #1d2a42; --code-bg: #20272f;
+    --warn: #f1b860; --warn-soft: #33281a; --crit: #ff8f85; --crit-soft: #3a1f1d; --ok: #7fd49b; --ok-soft: #1b3324;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161c; --surface: #191f27; --fg: #e3e7ed; --muted: #9ba5b3; --line: #2a323e;
+  --accent: #8db0f5; --accent-soft: #1d2a42; --code-bg: #20272f;
+  --warn: #f1b860; --warn-soft: #33281a; --crit: #ff8f85; --crit-soft: #3a1f1d; --ok: #7fd49b; --ok-soft: #1b3324;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-text); font-size: 15px; line-height: 1.6; }
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.page { max-width: 1240px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px)); }
+header.doc-head { display: grid; gap: 10px; padding-bottom: 20px; border-bottom: 1px solid var(--line); margin-bottom: 28px; }
+.head-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.04em; color: var(--muted); }
+h1.title { font-size: clamp(24px, 3.4vw, 32px); line-height: 1.2; font-weight: 600; margin: 0; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 75ch; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font-size: 12.5px; font-weight: 500; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); white-space: nowrap; }
+.chip.info { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.chip.crit { background: var(--crit-soft); color: var(--crit); border-color: transparent; }
+.howto { font-size: 13.5px; color: var(--muted); margin: 0; max-width: 90ch; }
+.theme { color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; cursor: pointer; line-height: 0; }
+.theme:hover { color: var(--accent); border-color: var(--accent); }
+#theme svg{display:block;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#theme .ico-sun{display:none}:root[data-theme="dark"] #theme .ico-sun{display:block}:root[data-theme="dark"] #theme .ico-moon{display:none}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) #theme .ico-sun{display:block}:root:not([data-theme="light"]) #theme .ico-moon{display:none}}
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 40px; align-items: start; }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); max-height: calc(100vh - 32px); overflow-y: auto; font-size: 13px; padding-right: 6px; }
+nav.toc .group { font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 12px 8px 6px; }
+nav.toc .group:first-child { padding-top: 0; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+nav.toc li a { display: block; color: var(--fg); text-decoration: none; padding: 3px 8px; border-radius: 4px; line-height: 1.35; }
+nav.toc li a:hover, nav.toc li a.active { background: var(--accent-soft); color: var(--accent); }
+nav.toc li.l3 a { padding-left: 20px; color: var(--muted); font-size: 12.5px; }
+main.doc { min-width: 0; max-width: 84ch; }
+section.part { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 28px 24px; margin-bottom: 28px; }
+section.chunk { border-left: 4px solid var(--accent); }
+.part-label { font-family: var(--font-mono); font-size: 12px; color: var(--muted); margin: 16px 0 0; }
+h1, h2, h3, h4, h5 { scroll-margin-top: 16px; text-wrap: balance; }
+main h1 { display: none; }
+section.chunk h1 { display: block; font-size: 24px; font-weight: 600; margin: 8px 0 12px; line-height: 1.25; }
+h2 { font-size: 22px; font-weight: 600; line-height: 1.3; margin: 36px 0 12px; padding-top: 8px; }
+section.part > h2:first-of-type { margin-top: 16px; }
+h3 { font-size: 17px; font-weight: 600; line-height: 1.35; margin: 28px 0 8px; }
+h4 { font-size: 15px; font-weight: 600; margin: 20px 0 6px; }
+p, ul, ol, blockquote { margin: 0 0 12px; }
+ul, ol { padding-left: 22px; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+li > p { margin: 0 0 6px; }
+strong { font-weight: 600; }
+blockquote { border-left: 3px solid var(--line); padding: 2px 0 2px 14px; color: var(--muted); }
+hr { border: 0; border-top: 1px solid var(--line); margin: 24px 0; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+a > code { color: inherit; }
+.code { overflow-x: auto; background: var(--code-bg); border-radius: 6px; margin: 0 0 16px; }
+.code pre { margin: 0; padding: 14px 16px; }
+.code code { background: none; padding: 0; font-size: 12.5px; line-height: 1.55; overflow-wrap: normal; white-space: pre; }
+.diagram { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin: 0 0 16px; background: var(--surface); }
+.diagram pre { margin: 0; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre; }
+.diagram pre.mermaid.failed::before { content: "Couldn't draw this diagram (offline, or the Mermaid script was blocked), so this is its source."; display: block; font-family: var(--font-text); font-size: 12px; color: var(--muted); margin-bottom: 8px; white-space: normal; }
+.diagram pre.mermaid.drawn { display: none; }
+.diagram .mermaid-diagram { margin: 0; }
+.diagram .mermaid-diagram svg { max-width: none; margin: 0; }
+.table-wrap { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; line-height: 1.45; }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); min-width: 9ch; }
+th { background: var(--code-bg); font-weight: 600; font-size: 12.5px; }
+tbody tr:last-child td { border-bottom: 0; }
+.mark { display: inline-block; font-size: 11.5px; font-weight: 600; line-height: 1.4; padding: 0 7px; border-radius: 999px; vertical-align: 1px; white-space: nowrap; }
+.mark-inferred { background: var(--warn-soft); color: var(--warn); }
+.mark-unknown { background: var(--crit-soft); color: var(--crit); }
+.mark-quirk { background: var(--accent-soft); color: var(--accent); }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  section.part { padding: 4px 16px 18px; }
+}
+@media print {
+  nav.toc, .theme { display: none; }
+  .layout { display: block; }
+  section.part { break-inside: auto; border: 0; padding: 0; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="doc-head">
+    <div class="head-row"><div class="eyebrow">Photo sharing backend · commit 4f9c2e1 · 2026-12-08</div><button class="theme" id="theme" type="button" title="Switch light or dark" aria-label="Switch light or dark"><svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button></div>
+    <h1 class="title">Photo sharing backend: reconstruction design</h1>
+    <p class="lede">A made-up photo app&#39;s backend, used to show what <code>blueprint:reconstruct</code> writes; every name, file and number is invented. Users upload photos straight to object storage, a worker checks and resizes them in the background, the CDN serves them, and a nightly job removes deleted photos for good.</p>
+    <div class="chips"><span class="chip info">Whole system</span><span class="chip">Target: the same stack</span><span class="chip">3 chunks · ~4,300 lines</span><span class="chip">3 decisions: 2 evidenced, 1 inferred, 0 unknown</span><span class="chip warn">4 inferred</span><span class="chip crit">1 unknown</span><span class="chip warn">2 open questions</span></div>
+    <p class="howto">To build the system, give a coding agent <code>design.md</code> and one chunk at a time, in order. Each chunk lists what it depends on and the checks that say it is done. Facts marked <span class="mark mark-inferred">Inferred</span> were not confirmed in the code, and <span class="mark mark-unknown">Unknown</span> ones are open questions.</p>
+  </header>
+  <div class="layout">
+    <nav class="toc" aria-label="Contents"><div class="group">Design</div><ul>
+<li class="l2"><a href="#d-summary">Summary</a></li>
+<li class="l2"><a href="#d-scope">Scope</a></li>
+<li class="l2"><a href="#d-goals-and-non-goals">Goals and non-goals</a></li>
+<li class="l2"><a href="#d-system-overview">System overview</a></li>
+<li class="l2"><a href="#d-platform-contracts">Platform contracts</a></li>
+<li class="l2"><a href="#d-data-model">Data model</a></li>
+<li class="l3"><a href="#d-users">users</a></li>
+<li class="l3"><a href="#d-photos">photos</a></li>
+<li class="l3"><a href="#d-thumbnails">thumbnails</a></li>
+<li class="l3"><a href="#d-reports-and-audit_log">reports and audit_log</a></li>
+<li class="l3"><a href="#d-bucket-layout">Bucket layout</a></li>
+<li class="l2"><a href="#d-interfaces">Interfaces</a></li>
+<li class="l3"><a href="#d-uploads">Uploads</a></li>
+<li class="l3"><a href="#d-photos-1">Photos</a></li>
+<li class="l3"><a href="#d-events">Events</a></li>
+<li class="l2"><a href="#d-components">Components</a></li>
+<li class="l3"><a href="#d-photos-api">Photos API</a></li>
+<li class="l3"><a href="#d-thumbnail-worker">Thumbnail worker</a></li>
+<li class="l3"><a href="#d-cleanup-job">Cleanup job</a></li>
+<li class="l2"><a href="#d-flows">Flows</a></li>
+<li class="l3"><a href="#d-upload-a-photo">Upload a photo</a></li>
+<li class="l3"><a href="#d-moderator-removes-a-photo">Moderator removes a photo</a></li>
+<li class="l3"><a href="#d-nightly-cleanup">Nightly cleanup</a></li>
+<li class="l2"><a href="#d-access-and-security">Access and security</a></li>
+<li class="l2"><a href="#d-configuration">Configuration</a></li>
+<li class="l2"><a href="#d-load-and-limits">Load and limits</a></li>
+<li class="l2"><a href="#d-failure-modes-and-edge-cases">Failure modes and edge cases</a></li>
+<li class="l2"><a href="#d-design-decisions">Design decisions</a></li>
+<li class="l3"><a href="#d-d1-upload-straight-to-storage-with-a-signed-url">D1: Upload straight to storage with a signed URL</a></li>
+<li class="l3"><a href="#d-d2-react-to-storage-events-not-a-polling-loop">D2: React to storage events, not a polling loop</a></li>
+<li class="l3"><a href="#d-d3-soft-delete-hard-delete-after-30-days">D3: Soft delete, hard delete after 30 days</a></li>
+<li class="l2"><a href="#d-as-built-quirks">As-built quirks</a></li>
+<li class="l2"><a href="#d-open-questions">Open questions</a></li>
+<li class="l2"><a href="#d-build-plan">Build plan</a></li>
+<li class="l2"><a href="#d-estimate">Estimate</a></li>
+<li class="l2"><a href="#d-sources">Sources</a></li>
+</ul>
+<div class="group">Build plan · 3 chunks</div><ul>
+<li class="l2"><a href="#c01">01 · Data model and storage</a></li>
+<li class="l2"><a href="#c02">02 · Photos API</a></li>
+<li class="l2"><a href="#c03">03 · Worker and cleanup</a></li>
+</ul></nav>
+    <main class="doc"><section class="part" id="top" aria-label="Design">
+<h1 id="d-photo-sharing-backend-reconstruction-design">Photo sharing backend: reconstruction design</h1>
+<h2 id="d-summary">Summary</h2>
+<p>A made-up photo app&#39;s backend, used to show what <code>blueprint:reconstruct</code> writes; every name, file and number is invented. Users upload photos straight to object storage, a worker checks and resizes them in the background, the CDN serves them, and a nightly job removes deleted photos for good.</p>
+<h2 id="d-scope">Scope</h2>
+<p>Covers the Photos API, the thumbnail worker, the cleanup job, the Postgres schema they share and the storage bucket&#39;s layout and events.</p>
+<p>Not covered: the mobile app and the moderator console (clients of the API, described only through the <a href="#d-interfaces">Interfaces</a> they call), and the CDN configuration, which is not in this repository.</p>
+<h2 id="d-goals-and-non-goals">Goals and non-goals</h2>
+<p>Goals:</p>
+<ul><li>Photo bytes never pass through the API, so API replicas stay small. Evidenced by <a href="#d-d1-upload-straight-to-storage-with-a-signed-url">D1</a>.</li><li>A photo is visible within seconds of its upload. <span class="mark mark-inferred">Inferred</span> from the worker&#39;s design and <code>services/worker/README.md:4</code>.</li><li>A deleted photo can be restored for 30 days. <span class="mark mark-inferred">Inferred</span> from <a href="#d-d3-soft-delete-hard-delete-after-30-days">D3</a>.</li></ul>
+<p>Non-goals:</p>
+<ul><li>Editing photos, albums or sharing permissions: no code for them.</li><li>Video: <code>services/api/routes/uploads.ts:51</code> rejects any content type that is not <code>image/jpeg</code>, <code>image/png</code> or <code>image/heic</code>.</li></ul>
+<h2 id="d-system-overview">System overview</h2>
+<div class="diagram"><pre class="mermaid">flowchart LR
+  app[Mobile app] --&gt;|POST /v1/uploads| api[Photos API]
+  app --&gt;|PUT bytes, signed URL| bucket[(Object storage)]
+  api --&gt; db[(Postgres)]
+  bucket --&gt;|object created| topic[[uploads topic]]
+  topic --&gt; worker[Thumbnail worker]
+  worker --&gt;|verdict| moderation[Moderation API]
+  worker --&gt; bucket
+  worker --&gt; db
+  cron[Cleanup job] --&gt; db
+  cron --&gt; bucket
+  cdn[CDN] --&gt; bucket</pre></div>
+<div class="table-wrap"><table><thead><tr><th>Component</th><th>Kind</th><th>Runtime</th><th>Entry point</th><th>Does</th></tr></thead><tbody><tr><td>Photos API</td><td>HTTP service, 3 replicas</td><td>Node 20, TypeScript, Fastify</td><td><code>services/api/src/server.ts:12</code></td><td>Signs upload URLs, records pending photos, serves photo metadata.</td></tr><tr><td>Thumbnail worker</td><td>Queue consumer, 2 replicas</td><td>Go 1.22</td><td><code>services/worker/main.go:27</code></td><td>Checks each new photo with the moderation API, writes 3 thumbnails, sets the status.</td></tr><tr><td>Cleanup job</td><td>Cron job, daily 03:00 UTC</td><td>Go 1.22</td><td><code>services/cleanup/main.go:9</code></td><td>Hard-deletes photos soft-deleted more than 30 days ago.</td></tr><tr><td>Postgres</td><td>Database</td><td>Postgres 15</td><td><code>db/migrations/</code></td><td>All metadata.</td></tr><tr><td>Object storage</td><td>Bucket</td><td>GCS</td><td><code>infra/storage.tf:3</code></td><td>Originals and thumbnails; emits an event per new original.</td></tr></tbody></table></div>
+<h2 id="d-platform-contracts">Platform contracts</h2>
+<p>The system reuses these as they are; with <code>target: same-stack</code> the builder imports the same packages.</p>
+<div class="table-wrap"><table><thead><tr><th>Contract</th><th>Used for</th><th>Interface the system relies on</th><th>On failure</th></tr></thead><tbody><tr><td><code>@acme/auth</code> (<code>services/api/src/plugins/auth.ts:5</code>)</td><td>Every API route</td><td><code>verify(token) → { userId, roles[] }</code>; throws <code>Unauthorized</code> on a bad or expired token.</td><td>401 <code>unauthorized</code>.</td></tr><tr><td>Storage client (<code>@google-cloud/storage</code>, Go <code>cloud.google.com/go/storage</code>)</td><td>Signed URLs, reads, writes, deletes</td><td><code>signedUrl(bucket, key, { method: PUT, expires, contentType, contentLengthRange })</code>; <code>delete</code> is idempotent (404 ignored).</td><td>API: 503 <code>storage_unavailable</code>. Worker: nack, redelivery.</td></tr><tr><td>Pub/Sub subscription <code>uploads-worker</code> (<code>infra/pubsub.tf:11</code>)</td><td>Object-created events</td><td>At-least-once delivery, ack deadline 60 s, max 5 deliveries, then the dead-letter topic <code>uploads-dlq</code>.</td><td>Redelivery.</td></tr><tr><td>Moderation API (<code>services/worker/moderation/client.go:14</code>)</td><td>Image verdicts</td><td><code>POST /v2/check { image_url }</code> → <code>{ verdict: &quot;safe&quot; | &quot;unsafe&quot;, labels[] }</code>; rate limit 10 requests per second per key.</td><td>Retry 3 times, then nack.</td></tr><tr><td>Email provider (<code>services/api/src/email.ts:8</code>)</td><td>&quot;Your photo was removed&quot; email</td><td><code>send(templateId, to, vars)</code>; fire and forget.</td><td>Logged, not retried. <span class="mark mark-quirk">As-built quirk</span></td></tr></tbody></table></div>
+<h2 id="d-data-model">Data model</h2>
+<div class="diagram"><pre class="mermaid">erDiagram
+  users ||--o{ photos : owns
+  photos ||--o{ thumbnails : has
+  photos ||--o{ reports : &quot;reported in&quot;
+  photos ||--o{ audit_log : &quot;logged in&quot;</pre></div>
+<h3 id="d-users">users</h3>
+<p>Owned by the identity service; this system only reads <code>id</code> and <code>email</code> (<code>db/migrations/0001_users.sql:1</code>). A platform table: don&#39;t create it in a same-stack build.</p>
+<h3 id="d-photos">photos</h3>
+<p><code>db/migrations/0002_photos.sql:3</code></p>
+<div class="table-wrap"><table><thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Notes</th></tr></thead><tbody><tr><td><code>id</code></td><td><code>uuid</code></td><td>no</td><td><code>gen_random_uuid()</code></td><td>Primary key.</td></tr><tr><td><code>owner_id</code></td><td><code>uuid</code></td><td>no</td><td></td><td>FK <code>users(id)</code> <code>ON DELETE CASCADE</code>.</td></tr><tr><td><code>object_key</code></td><td><code>text</code></td><td>no</td><td></td><td><code>originals/&lt;owner_id&gt;/&lt;id&gt;</code>; unique.</td></tr><tr><td><code>content_type</code></td><td><code>text</code></td><td>no</td><td></td><td>One of the three image types.</td></tr><tr><td><code>size_bytes</code></td><td><code>bigint</code></td><td>yes</td><td></td><td>Set by the worker from the object metadata.</td></tr><tr><td><code>status</code></td><td><code>text</code></td><td>no</td><td><code>&#39;pending&#39;</code></td><td><code>pending</code>, <code>ready</code>, <code>rejected</code>; check constraint <code>photos_status_check</code>.</td></tr><tr><td><code>rejected_reason</code></td><td><code>text</code></td><td>yes</td><td></td><td>Moderation labels, comma separated.</td></tr><tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td>no</td><td><code>now()</code></td><td></td></tr><tr><td><code>ready_at</code></td><td><code>timestamptz</code></td><td>yes</td><td></td><td></td></tr><tr><td><code>deleted_at</code></td><td><code>timestamptz</code></td><td>yes</td><td></td><td>Soft delete.</td></tr></tbody></table></div>
+<p>Indexes: <code>photos_owner_created_idx (owner_id, created_at DESC) WHERE deleted_at IS NULL</code> for the gallery; <code>photos_deleted_idx (deleted_at) WHERE deleted_at IS NOT NULL</code> for the cleanup job.</p>
+<p>Status: <code>pending</code> → <code>ready</code> when moderation passes, <code>pending</code> → <code>rejected</code> when it fails. Nothing moves a photo out of <code>ready</code> or <code>rejected</code>; <code>deleted_at</code> is set in any state.</p>
+<h3 id="d-thumbnails">thumbnails</h3>
+<p><code>db/migrations/0003_thumbnails.sql:1</code>: <code>photo_id uuid</code> FK <code>photos(id) ON DELETE CASCADE</code>, <code>size text</code> (<code>s</code>, <code>m</code>, <code>l</code>), <code>object_key text</code>, <code>width int</code>, <code>height int</code>; primary key <code>(photo_id, size)</code>.</p>
+<h3 id="d-reports-and-audit_log">reports and audit_log</h3>
+<p><code>reports(id uuid pk, photo_id uuid fk, reporter_id uuid, reason text, status text default &#39;open&#39;, created_at timestamptz)</code>; <code>audit_log(id bigserial pk, actor text, action text, photo_id uuid, at timestamptz default now())</code>, kept forever. <code>db/migrations/0004_moderation.sql:1</code>.</p>
+<h3 id="d-bucket-layout">Bucket layout</h3>
+<p><code>originals/&lt;owner_id&gt;/&lt;photo_id&gt;</code> and <code>thumbs/&lt;photo_id&gt;/&lt;size&gt;.jpg</code>. Max object size 25 MB (<code>infra/storage.tf:18</code>). Notifications on <code>originals/</code> only.</p>
+<h2 id="d-interfaces">Interfaces</h2>
+<h3 id="d-uploads">Uploads</h3>
+<p><code>POST /v1/uploads</code> (<code>services/api/routes/uploads.ts:42</code>), auth: any signed-in user.</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>In</th><th>Type</th><th>Rule</th></tr></thead><tbody><tr><td><code>content_type</code></td><td>body</td><td>string</td><td><code>image/jpeg</code>, <code>image/png</code> or <code>image/heic</code>, else 422 <code>unsupported_type</code>.</td></tr><tr><td><code>size_bytes</code></td><td>body</td><td>integer</td><td>1 to 26,214,400, else 422 <code>too_large</code>.</td></tr><tr><td><code>photo_id</code></td><td>response</td><td>uuid</td><td></td></tr><tr><td><code>upload_url</code></td><td>response</td><td>string</td><td>Signed PUT URL, valid 15 minutes.</td></tr></tbody></table></div>
+<p>201 on success. Inserts the <code>photos</code> row before it signs the URL, in one request with no transaction: see <a href="#d-as-built-quirks">As-built quirks</a>.</p>
+<h3 id="d-photos-1">Photos</h3>
+<div class="table-wrap"><table><thead><tr><th>Method and path</th><th>Auth</th><th>Returns</th></tr></thead><tbody><tr><td><code>GET /v1/photos/:id</code></td><td>owner, or anyone when <code>ready</code></td><td><code>{ id, status, urls: { original, s, m, l }, created_at }</code>; 404 when deleted or not visible.</td></tr><tr><td><code>GET /v1/photos?cursor=&amp;limit=</code></td><td>owner</td><td>The owner&#39;s photos, newest first, <code>limit</code> 1 to 100 (default 30), opaque cursor on <code>(created_at, id)</code>.</td></tr><tr><td><code>DELETE /v1/photos/:id</code></td><td>owner or <code>moderator</code></td><td>204; sets <code>deleted_at</code>. A moderator delete also closes open reports and sends the email.</td></tr></tbody></table></div>
+<h3 id="d-events">Events</h3>
+<p>Object-created event on topic <code>uploads</code> (<code>infra/pubsub.tf:3</code>): the storage notification JSON; the worker reads <code>name</code> (the object key) and <code>size</code>.</p>
+<h2 id="d-components">Components</h2>
+<h3 id="d-photos-api">Photos API</h3>
+<p>Fastify plugins per route group in <code>services/api/routes/</code>. Stateless. Uses one Postgres pool of 10 connections per replica (<code>services/api/src/db.ts:6</code>).</p>
+<h3 id="d-thumbnail-worker">Thumbnail worker</h3>
+<p><code>services/worker/main.go:27</code>: a Pub/Sub receiver with <code>MaxOutstandingMessages = 8</code>, bounded by the moderation rate limit. Per message, in order:</p>
+<ol><li>Parse the photo id from the key; drop (ack) a key that doesn&#39;t match <code>originals/&lt;uuid&gt;/&lt;uuid&gt;</code>.</li><li>Load the photo; ack and stop when it is missing or not <code>pending</code> (a redelivery).</li><li>Sign a 5-minute read URL and call the moderation API.</li><li><code>unsafe</code>: set <code>status = &#39;rejected&#39;</code>, <code>rejected_reason</code>; ack.</li><li><code>safe</code>: write 3 thumbnails (long side 256, 1024 and 2048 px, JPEG quality 82), upsert <code>thumbnails</code> rows, then set <code>status = &#39;ready&#39;</code>, <code>ready_at = now()</code>, <code>size_bytes</code>, in one transaction; ack.</li></ol>
+<p>Step 5 is idempotent: thumbnail keys are fixed and the upsert is <code>ON CONFLICT (photo_id, size) DO UPDATE</code>.</p>
+<h3 id="d-cleanup-job">Cleanup job</h3>
+<p><code>services/cleanup/main.go:9</code>: selects up to 500 photos with <code>deleted_at &lt; now() - interval &#39;30 days&#39;</code>, deletes their objects (original and thumbnails), then deletes the rows and writes one <code>audit_log</code> row per photo in one transaction; repeats until none is left.</p>
+<h2 id="d-flows">Flows</h2>
+<h3 id="d-upload-a-photo">Upload a photo</h3>
+<ol><li>The app calls <code>POST /v1/uploads</code>; the API inserts a <code>pending</code> row and returns a signed URL.</li><li>The app PUTs the bytes to the URL.</li><li>Storage publishes an object-created event to <code>uploads</code>.</li><li>The worker runs its steps (above) and the photo becomes <code>ready</code> or <code>rejected</code>.</li><li>The app polls <code>GET /v1/photos/:id</code> every 2 seconds until the status is not <code>pending</code>. <span class="mark mark-inferred">Inferred</span> from the mobile client&#39;s API usage in the API tests.</li></ol>
+<h3 id="d-moderator-removes-a-photo">Moderator removes a photo</h3>
+<p><code>DELETE /v1/photos/:id</code> by a <code>moderator</code>: sets <code>deleted_at</code>, closes the open reports of the photo and writes an <code>audit_log</code> row in one transaction, then sends the email outside it.</p>
+<h3 id="d-nightly-cleanup">Nightly cleanup</h3>
+<p>As in <a href="#d-cleanup-job">Cleanup job</a>. Objects go first, so a crash leaves rows that the next run retries, never rows that point at nothing.</p>
+<h2 id="d-access-and-security">Access and security</h2>
+<ul><li>Roles come from <code>@acme/auth</code>: <code>user</code> and <code>moderator</code>.</li><li>A user reads their own photos in any state, and other users&#39; photos only when <code>ready</code> and not deleted (<code>services/api/routes/photos.ts:30</code>).</li><li>The bucket is private; reads go through the CDN with signed cookies or signed URLs.</li><li><code>audit_log</code> records every moderator delete and every hard delete.</li></ul>
+<h2 id="d-configuration">Configuration</h2>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th>Default</th><th>Effect</th></tr></thead><tbody><tr><td><code>DATABASE_URL</code></td><td>secret</td><td></td><td>Postgres connection.</td></tr><tr><td><code>PHOTOS_BUCKET</code></td><td>string</td><td></td><td>Bucket name.</td></tr><tr><td><code>UPLOAD_URL_TTL</code></td><td>duration</td><td><code>15m</code></td><td>Signed upload URL lifetime.</td></tr><tr><td><code>MODERATION_API_KEY</code></td><td>secret</td><td></td><td>Moderation API key.</td></tr><tr><td><code>WORKER_CONCURRENCY</code></td><td>int</td><td><code>8</code></td><td><code>MaxOutstandingMessages</code>.</td></tr><tr><td><code>CLEANUP_AFTER_DAYS</code></td><td>int</td><td><code>30</code></td><td>Soft-delete age for the hard delete.</td></tr></tbody></table></div>
+<h2 id="d-load-and-limits">Load and limits</h2>
+<div class="table-wrap"><table><thead><tr><th>Limit</th><th>Value</th><th>Source</th></tr></thead><tbody><tr><td>Max upload size</td><td>25 MB</td><td><code>infra/storage.tf:18</code></td></tr><tr><td>Signed upload URL lifetime</td><td>15 min</td><td><code>services/api/routes/uploads.ts:44</code></td></tr><tr><td>Worker concurrency</td><td>8 messages</td><td><code>services/worker/main.go:27</code></td></tr><tr><td>Moderation rate limit</td><td>10 per second</td><td><code>services/worker/moderation/client.go:14</code></td></tr><tr><td>Cleanup batch</td><td>500 photos</td><td><code>services/cleanup/main.go:21</code></td></tr><tr><td>Uploads per day</td><td>about 40,000</td><td><span class="mark mark-unknown">Unknown</span></td></tr></tbody></table></div>
+<h2 id="d-failure-modes-and-edge-cases">Failure modes and edge cases</h2>
+<ul><li><strong>Moderation API down:</strong> the worker retries 3 times with 1, 2 and 4 seconds of backoff, then nacks; after 5 deliveries the event goes to <code>uploads-dlq</code> and the photo stays <code>pending</code>. Nothing replays the dead-letter topic. <span class="mark mark-quirk">As-built quirk</span></li><li><strong>Event never arrives</strong> (the app never uploads, or storage drops the notification): the photo stays <code>pending</code> for ever. No sweeper.</li><li><strong>Duplicate event:</strong> step 2 of the worker acks it.</li><li><strong>Cleanup stops halfway:</strong> objects are gone but rows remain; the next run deletes them again (deletes ignore 404).</li></ul>
+<h2 id="d-design-decisions">Design decisions</h2>
+<h3 id="d-d1-upload-straight-to-storage-with-a-signed-url">D1: Upload straight to storage with a signed URL</h3>
+<p><strong>Decision:</strong> The app uploads bytes to the bucket with a signed URL; the API only signs and records.
+<strong>Why:</strong> Photos are up to 25 MB; proxying them would tie up API memory and replicas.
+<strong>Alternatives:</strong> Proxy through the API; multipart upload through the API.
+<strong>Cost:</strong> Two round trips per upload, and a row that can stay <code>pending</code> when the upload never happens.
+<strong>Evidence:</strong> evidenced — <code>services/api/routes/uploads.ts:42</code>, <code>docs/adr/0003-direct-uploads.md:8</code></p>
+<h3 id="d-d2-react-to-storage-events-not-a-polling-loop">D2: React to storage events, not a polling loop</h3>
+<p><strong>Decision:</strong> The worker consumes the bucket&#39;s object-created events.
+<strong>Why:</strong> The worker starts within seconds of an upload and idles when nobody uploads.
+<strong>Alternatives:</strong> Poll <code>photos</code> for <code>pending</code> rows.
+<strong>Cost:</strong> At-least-once delivery, so the worker must be idempotent.
+<strong>Evidence:</strong> evidenced — <code>infra/pubsub.tf:3</code>, <code>services/worker/main.go:27</code></p>
+<h3 id="d-d3-soft-delete-hard-delete-after-30-days">D3: Soft delete, hard delete after 30 days</h3>
+<p><strong>Decision:</strong> A delete sets <code>deleted_at</code>; the cleanup job removes rows and objects 30 days later.
+<strong>Why:</strong> Support can restore a photo deleted by mistake. <span class="mark mark-inferred">Inferred</span> from the support runbook link in <code>services/cleanup/README.md:3</code>.
+<strong>Alternatives:</strong> Hard delete at once.
+<strong>Cost:</strong> 30 days of storage for deleted photos.
+<strong>Evidence:</strong> inferred — the 30 days is in <code>services/cleanup/main.go:14</code>, the reason only in a README.</p>
+<h2 id="d-as-built-quirks">As-built quirks</h2>
+<ul><li><strong>Row before upload, no transaction:</strong> <code>POST /v1/uploads</code> inserts the row and then signs the URL; when signing fails the request returns 503 but the <code>pending</code> row stays (<code>services/api/routes/uploads.ts:58</code>). Recommendation: fix it (sign first, or delete the row on failure).</li><li><strong>Nothing replays <code>uploads-dlq</code>:</strong> photos whose events reach it stay <code>pending</code> (<code>infra/pubsub.tf:19</code>). Recommendation: keep it for the rebuild and track it as later work.</li><li><strong>Email failures are only logged</strong> (<code>services/api/src/email.ts:21</code>). Recommendation: keep it.</li></ul>
+<h2 id="d-open-questions">Open questions</h2>
+<ul><li>How many uploads a day, and at what peak? Default: size for 40,000 a day and a peak of 5 per second.</li><li>What CDN cache TTL do photos have? Default: 1 day, as the design note says; the CDN config is not in this repository.</li></ul>
+<h2 id="d-build-plan">Build plan</h2>
+<ol><li><a href="#c01">01 Data model and storage</a>: the migrations, the bucket, the topic and the subscription.</li><li><a href="#c02">02 Photos API</a>: uploads, photo reads and deletes.</li><li><a href="#c03">03 Worker and cleanup</a>: the thumbnail worker and the nightly cleanup job.</li></ol>
+<h2 id="d-estimate">Estimate</h2>
+<p>~4,300 lines in total: chunk 01 ~600, chunk 02 ~1,900, chunk 03 ~1,800 (code and tests, no generated code).</p>
+<h2 id="d-sources">Sources</h2>
+<ul><li>Commit <code>4f9c2e1</code>; paths <code>services/</code>, <code>db/migrations/</code>, <code>infra/</code>.</li><li><code>docs/adr/0003-direct-uploads.md</code>; READMEs of the worker and the cleanup job.</li><li>The API, worker and cleanup tests, for the acceptance checks.</li></ul>
+</section>
+<section class="part chunk" id="c01" aria-label="Chunk 01: Data model and storage"><p class="part-label">chunks/01-data-model-and-storage.md</p>
+<h1 id="c01-chunk-01-data-model-and-storage">Chunk 01: Data model and storage</h1>
+<h2 id="c01-goal">Goal</h2>
+<p>The schema, the bucket and the event plumbing exist, so the API and the worker have something to write to.</p>
+<h2 id="c01-depends-on">Depends on</h2>
+<p>None.</p>
+<h2 id="c01-scope">Scope</h2>
+<ul><li>The tables of <a href="#d-data-model">Data model</a>: <code>photos</code>, <code>thumbnails</code>, <code>reports</code>, <code>audit_log</code>, with their indexes and the status check constraint. <code>users</code> is a platform table: reference it, don&#39;t create it.</li><li>The bucket and its <a href="#d-bucket-layout">layout</a>, the <code>uploads</code> topic, the <code>uploads-worker</code> subscription and the <code>uploads-dlq</code> dead-letter topic.</li></ul>
+<h2 id="c01-build-steps">Build steps</h2>
+<ol><li>Migrations <code>0002_photos.sql</code>, <code>0003_thumbnails.sql</code> and <code>0004_moderation.sql</code>, each with an up and a down file.</li><li>OpenTofu: the bucket with a 25 MB object limit and a notification on <code>originals/</code> to <code>uploads</code>; the subscription with a 60-second ack deadline and 5 deliveries before the dead-letter topic.</li><li>A migration test that applies all migrations to an empty database and rolls them back.</li></ol>
+<h2 id="c01-acceptance">Acceptance</h2>
+<ul><li>Inserting a photo with <code>status = &#39;done&#39;</code> fails on <code>photos_status_check</code>.</li><li>Deleting a photo deletes its thumbnails (<code>ON DELETE CASCADE</code>).</li><li><code>EXPLAIN</code> of the gallery query (<code>owner_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 30</code>) uses <code>photos_owner_created_idx</code>.</li><li><code>tofu plan</code> shows the bucket, the notification, the topic, the subscription and the dead-letter topic.</li></ul>
+<h2 id="c01-estimate">Estimate</h2>
+<p>~600 lines (migrations ~150, OpenTofu ~250, tests ~200).</p>
+</section>
+<section class="part chunk" id="c02" aria-label="Chunk 02: Photos API"><p class="part-label">chunks/02-photos-api.md</p>
+<h1 id="c02-chunk-02-photos-api">Chunk 02: Photos API</h1>
+<h2 id="c02-goal">Goal</h2>
+<p>Users can start an upload, read their photos and delete them; moderators can remove any photo.</p>
+<h2 id="c02-depends-on">Depends on</h2>
+<p>Chunk 01.</p>
+<h2 id="c02-scope">Scope</h2>
+<ul><li><a href="#d-uploads">Uploads</a> and <a href="#d-photos">Photos</a> in Interfaces, with the access rules of <a href="#d-access-and-security">Access and security</a>.</li><li>The moderator branch of <a href="#d-moderator-removes-a-photo">Moderator removes a photo</a>, with the email.</li><li>Not in this chunk: anything that moves a photo out of <code>pending</code> (chunk 03).</li></ul>
+<h2 id="c02-build-steps">Build steps</h2>
+<ol><li>Fastify server with the <code>@acme/auth</code> plugin, a Postgres pool of 10, health and readiness routes.</li><li><code>POST /v1/uploads</code>: validate, insert the <code>pending</code> row, sign the URL. Decide on the <a href="#d-as-built-quirks">row-before-upload quirk</a> and note the choice.</li><li><code>GET /v1/photos/:id</code> and <code>GET /v1/photos</code> with the <code>(created_at, id)</code> cursor.</li><li><code>DELETE /v1/photos/:id</code>: owner soft delete; moderator soft delete, report closing and audit row in one transaction, email after the commit.</li><li>Integration tests against a real Postgres and a fake storage signer.</li></ol>
+<h2 id="c02-acceptance">Acceptance</h2>
+<ul><li><code>POST /v1/uploads</code> with <code>image/gif</code> returns 422 <code>unsupported_type</code>; with 26,214,401 bytes, 422 <code>too_large</code>.</li><li>A valid upload returns 201 with a URL that expires in 15 minutes and a <code>pending</code> row.</li><li>Another user&#39;s <code>pending</code> photo returns 404; their <code>ready</code> photo returns 200.</li><li>Paging 65 photos with <code>limit=30</code> returns 30, 30 and 5, newest first, with no repeats.</li><li>A moderator delete closes the photo&#39;s open reports and writes one <code>audit_log</code> row; an email failure still returns 204.</li></ul>
+<h2 id="c02-estimate">Estimate</h2>
+<p>~1,900 lines (code ~1,000, tests ~900).</p>
+</section>
+<section class="part chunk" id="c03" aria-label="Chunk 03: Worker and cleanup"><p class="part-label">chunks/03-worker-and-cleanup.md</p>
+<h1 id="c03-chunk-03-worker-and-cleanup">Chunk 03: Worker and cleanup</h1>
+<h2 id="c03-goal">Goal</h2>
+<p>Uploaded photos become <code>ready</code> with thumbnails, or <code>rejected</code>; deleted photos go for good after 30 days.</p>
+<h2 id="c03-depends-on">Depends on</h2>
+<p>Chunks 01 and 02.</p>
+<h2 id="c03-scope">Scope</h2>
+<ul><li><a href="#d-thumbnail-worker">Thumbnail worker</a> and <a href="#d-cleanup-job">Cleanup job</a> in Components.</li><li>The failure handling in <a href="#d-failure-modes-and-edge-cases">Failure modes and edge cases</a>.</li></ul>
+<h2 id="c03-build-steps">Build steps</h2>
+<ol><li>The moderation client: 10 requests per second, 3 retries with 1, 2 and 4 seconds of backoff.</li><li>The worker: the receiver with 8 outstanding messages, then the five steps in order, with the transaction of step 5.</li><li>Thumbnails: resize to a long side of 256, 1024 and 2048 px, JPEG quality 82, fixed keys.</li><li>The cleanup job: batches of 500, objects first, then rows and audit in one transaction, until none is left.</li><li>Tests with a fake moderation API and an in-memory bucket.</li></ol>
+<h2 id="c03-acceptance">Acceptance</h2>
+<ul><li>A <code>safe</code> verdict leaves the photo <code>ready</code> with 3 <code>thumbnails</code> rows and 3 objects.</li><li>An <code>unsafe</code> verdict leaves it <code>rejected</code> with the labels in <code>rejected_reason</code> and no thumbnails.</li><li>The same event delivered twice gives the same rows and objects, and the second delivery is acked without a moderation call.</li><li>With the moderation API down, the message is nacked after 3 tries.</li><li>Cleanup removes a photo deleted 31 days ago (objects, rows, one audit row) and keeps one deleted 29 days ago; a second run after a crash between objects and rows finishes the job.</li></ul>
+<h2 id="c03-estimate">Estimate</h2>
+<p>~1,800 lines (code ~950, tests ~850).</p>
+</section></main>
+  </div>
+</div>
+<script>
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById("theme");
+  btn.addEventListener("click", function () {
+    var dark = root.getAttribute("data-theme") === "dark" || (!root.getAttribute("data-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    root.setAttribute("data-theme", dark ? "light" : "dark");
+  });
+  // Highlight the contents entry of the section in view.
+  var links = Array.prototype.slice.call(document.querySelectorAll("nav.toc a[href^='#']"));
+  var byId = {};
+  links.forEach(function (a) { byId[decodeURIComponent(a.getAttribute("href").slice(1))] = a; });
+  if (!("IntersectionObserver" in window)) return;
+  var current = null;
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      var a = byId[e.target.id];
+      if (!a) return;
+      if (current) current.classList.remove("active");
+      a.classList.add("active");
+      current = a;
+    });
+  }, { rootMargin: "0px 0px -75% 0px" });
+  Object.keys(byId).forEach(function (id) { var el = document.getElementById(id); if (el) io.observe(el); });
+})();
+</script>
+<script>
+// Draws the ```mermaid blocks. An artifact viewer adds its own Mermaid script
+// and draws them; anywhere else this loads Mermaid from jsDelivr, pinned to one
+// version and checked against its hash. Without the network, the source stays.
+(function () {
+  var MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js";
+  var MERMAID_SRI = "sha256-m1KT/UuT7oQQENEIkUfFhdKimn+WBQcNKg2NPDL5CCA=";
+  var pres = Array.prototype.slice.call(document.querySelectorAll("pre.mermaid"));
+  if (!pres.length) return;
+  var root = document.documentElement;
+  var sources = pres.map(function (p) { return p.textContent; });
+  var seq = 0;
+  var lastDark = null;
+
+  function isDark() {
+    var t = root.getAttribute("data-theme");
+    return t === "dark" || (!t && !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches));
+  }
+  function fail() { pres.forEach(function (p) { if (!p.classList.contains("drawn")) p.classList.add("failed"); }); }
+
+  function draw() {
+    var m = window.mermaid;
+    if (!m) return;
+    var dark = isDark();
+    if (dark === lastDark) return;
+    lastDark = dark;
+    var css = getComputedStyle(root);
+    var v = function (name) { return css.getPropertyValue(name).trim(); };
+    m.initialize({
+      startOnLoad: false, securityLevel: "strict", theme: "base",
+      flowchart: { useMaxWidth: false }, sequence: { useMaxWidth: false }, er: { useMaxWidth: false }, state: { useMaxWidth: false },
+      themeVariables: {
+        darkMode: dark, background: v("--surface"), mainBkg: v("--accent-soft"), primaryColor: v("--accent-soft"),
+        primaryTextColor: v("--fg"), primaryBorderColor: v("--accent"), nodeBorder: v("--accent"), lineColor: v("--muted"),
+        textColor: v("--fg"), edgeLabelBackground: v("--surface"), labelBackground: v("--surface"),
+        secondaryColor: v("--code-bg"), tertiaryColor: v("--surface"), relationLabelBackground: v("--surface"), relationLabelColor: v("--fg"), relationColor: v("--muted"), clusterBkg: v("--code-bg"), clusterBorder: v("--line"),
+        titleColor: v("--fg"), actorBkg: v("--accent-soft"), actorBorder: v("--accent"), actorTextColor: v("--fg"),
+        signalColor: v("--fg"), signalTextColor: v("--fg"), noteBkgColor: v("--warn-soft"), noteTextColor: v("--fg"),
+        attributeBackgroundColorOdd: v("--surface"), attributeBackgroundColorEven: v("--code-bg"),
+        fontFamily: getComputedStyle(document.body).fontFamily, fontSize: "14px"
+      }
+    });
+    pres.forEach(function (pre, i) {
+      var id = "mermaid-" + (seq++);
+      m.render(id, sources[i]).then(function (r) {
+        var mount = pre.previousElementSibling;
+        if (!mount || !mount.classList.contains("mermaid-diagram")) {
+          mount = document.createElement("div");
+          mount.className = "mermaid-diagram";
+          pre.parentNode.insertBefore(mount, pre);
+        }
+        mount.innerHTML = r.svg;
+        pre.classList.remove("failed");
+        pre.classList.add("drawn");
+      }, function () {
+        var junk = document.getElementById(id) || document.getElementById("d" + id);
+        if (junk) junk.parentNode.removeChild(junk);
+        pre.classList.add("failed");
+      });
+    });
+  }
+
+  function start() {
+    // The artifact viewer's own script has drawn, or is drawing, the diagrams.
+    if (window.mermaid || document.querySelector("pre.mermaid[data-claude-mermaid-claimed]")) return;
+    var s = document.createElement("script");
+    s.src = MERMAID_URL;
+    s.integrity = MERMAID_SRI;
+    s.crossOrigin = "anonymous";
+    s.referrerPolicy = "no-referrer";
+    s.onload = function () {
+      draw();
+      new MutationObserver(draw).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+      if (window.matchMedia) {
+        var mq = window.matchMedia("(prefers-color-scheme: dark)");
+        if (mq.addEventListener) mq.addEventListener("change", draw);
+      }
+    };
+    s.onerror = fail;
+    document.head.appendChild(s);
+  }
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start);
+})();
+</script>
+</body>
+</html>
