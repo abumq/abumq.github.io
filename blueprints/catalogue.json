@@ -66,6 +66,18 @@
         "post-quantum",
         "messaging"
       ]
+    },
+    {
+      "slug": "whatsapp-message-delivery",
+      "category": "messaging",
+      "oneliner": "How a WhatsApp message reaches every phone and laptop of the person you're writing to, end-to-end encrypted.",
+      "tags": [
+        "whatsapp",
+        "meta",
+        "end-to-end-encryption",
+        "erlang",
+        "messaging"
+      ]
     }
   ]
 }
