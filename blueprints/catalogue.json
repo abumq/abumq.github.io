@@ -103,6 +103,19 @@
       ]
     },
     {
+      "slug": "discord-platform-scaling",
+      "category": "messaging",
+      "oneliner": "How Discord keeps chat and voice live for millions at once and stores trillions of messages.",
+      "tags": [
+        "discord",
+        "websockets",
+        "databases",
+        "webrtc",
+        "end-to-end-encryption",
+        "deep-research"
+      ]
+    },
+    {
       "slug": "uber-ride-lifecycle",
       "category": "marketplaces",
       "oneliner": "How an Uber ride goes from request to match, live map, cancel or payment, and who can see it.",
