@@ -21,6 +21,10 @@
     {
       "id": "media",
       "title": "Media and AI pipelines"
+    },
+    {
+      "id": "ai-products",
+      "title": "AI products"
     }
   ],
   "exclude": [
@@ -109,6 +113,19 @@
         "dubbing",
         "speech",
         "machine-learning",
+        "deep-research"
+      ]
+    },
+    {
+      "slug": "grammarly-writing-assistant",
+      "category": "ai-products",
+      "oneliner": "How Grammarly's models suggest edits, and how it reads and underlines your text in Gmail, Word and other apps.",
+      "tags": [
+        "grammarly",
+        "machine-learning",
+        "llm",
+        "browser-extension",
+        "accessibility",
         "deep-research"
       ]
     }
