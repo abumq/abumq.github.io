@@ -126,6 +126,18 @@
       ]
     },
     {
+      "slug": "google-maps-routing",
+      "category": "marketplaces",
+      "oneliner": "How Google Maps picks the fastest route using traffic predicted for when you reach each road.",
+      "tags": [
+        "google-maps",
+        "google",
+        "route-planning",
+        "geospatial",
+        "machine-learning"
+      ]
+    },
+    {
       "slug": "youtube-auto-dubbing",
       "category": "ai",
       "oneliner": "How YouTube gives a video AI-dubbed soundtracks in other languages, and who hears them.",
