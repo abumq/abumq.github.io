@@ -19,12 +19,8 @@
       "title": "Marketplaces and logistics"
     },
     {
-      "id": "media",
-      "title": "Media and AI pipelines"
-    },
-    {
-      "id": "ai-products",
-      "title": "AI products"
+      "id": "ai",
+      "title": "AI products and pipelines"
     }
   ],
   "exclude": [
@@ -63,8 +59,7 @@
         "slack",
         "real-time",
         "websockets",
-        "pub-sub",
-        "messaging"
+        "pub-sub"
       ]
     },
     {
@@ -73,10 +68,8 @@
       "oneliner": "How Signal locks each message on your phone so only the other person's phones can open it.",
       "tags": [
         "signal",
-        "encryption",
-        "end-to-end",
-        "post-quantum",
-        "messaging"
+        "end-to-end-encryption",
+        "post-quantum"
       ]
     },
     {
@@ -87,8 +80,7 @@
         "whatsapp",
         "meta",
         "end-to-end-encryption",
-        "erlang",
-        "messaging"
+        "erlang"
       ]
     },
     {
@@ -105,7 +97,7 @@
     },
     {
       "slug": "youtube-auto-dubbing",
-      "category": "media",
+      "category": "ai",
       "oneliner": "How YouTube gives a video AI-dubbed soundtracks in other languages, and who hears them.",
       "tags": [
         "youtube",
@@ -118,7 +110,7 @@
     },
     {
       "slug": "grammarly-writing-assistant",
-      "category": "ai-products",
+      "category": "ai",
       "oneliner": "How Grammarly's models suggest edits, and how it reads and underlines your text in Gmail, Word and other apps.",
       "tags": [
         "grammarly",
