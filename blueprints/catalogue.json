@@ -25,6 +25,10 @@
     {
       "id": "games",
       "title": "Multiplayer games"
+    },
+    {
+      "id": "search",
+      "title": "Search and recognition"
     }
   ],
   "exclude": [
@@ -146,6 +150,17 @@
         "event-sourcing",
         "ports-and-adapters",
         "websockets"
+      ]
+    },
+    {
+      "slug": "shazam-audio-recognition",
+      "category": "search",
+      "oneliner": "How Shazam named a song from a 2002 phone call by matching pairs of spectrogram peaks.",
+      "tags": [
+        "shazam",
+        "audio-fingerprinting",
+        "hashing",
+        "signal-processing"
       ]
     }
   ]

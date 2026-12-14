@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Offset histogram</title>
+<style>
+  :root { --bg:#ffffff; --fg:#1d232b; --muted:#6b7480; --grid:#e3e7ec; --track:#7a8696; --sample:#2f6fd6; --hit:#1f9d55; --noise:#c2410c; --bar:#9fb7e0; --peak:#1f9d55; }
+  :root[data-theme="dark"] { --bg:#14181d; --fg:#e6ebf1; --muted:#98a2ae; --grid:#2a313a; --track:#8793a3; --sample:#6ea2ff; --hit:#4ade80; --noise:#fb923c; --bar:#3e5a87; --peak:#4ade80; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  svg { width:100%; height:100%; display:block; }
+  .label { fill:var(--muted); font-size:12px; }
+  .title { fill:var(--fg); font-size:13px; font-weight:600; }
+  .big { fill:var(--fg); font-size:14px; font-weight:600; }
+</style>
+</head>
+<body>
+<svg id="s" viewBox="0 0 820 460" preserveAspectRatio="xMidYMid meet" role="img" aria-label="A sample's peaks slide along a track's peaks; the number that coincide at each offset builds a histogram with one sharp peak at the true offset."></svg>
+<script>
+(function () {
+  addEventListener("message", function (e) { if (e.data && e.data.type === "blueprint-theme") document.documentElement.dataset.theme = e.data.theme; });
+  var NS = "http://www.w3.org/2000/svg", svg = document.getElementById("s");
+  function el(tag, attrs, parent) { var n = document.createElementNS(NS, tag); for (var k in attrs) n.setAttribute(k, attrs[k]); (parent || svg).appendChild(n); return n; }
+  function text(x, y, s, cls, parent) { var t = el("text", { x: x, y: y, "class": cls }, parent); t.textContent = s; return t; }
+
+  // Deterministic pseudo-random numbers, so every loop looks the same.
+  var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+
+  var X0 = 40, W = 740, TRACK_LEN = 60, SAMPLE_LEN = 12, TRUE_OFFSET = 31;
+  var sx = W / TRACK_LEN;
+  // Track peaks: time 0..60 s, frequency 0..1.
+  var track = []; for (var i = 0; i < 90; i++) track.push({ t: rnd() * TRACK_LEN, f: 0.05 + rnd() * 0.9 });
+  // Sample: track peaks inside the true window, about half of them lost to noise, plus spurious noise peaks.
+  var sample = [];
+  track.forEach(function (p) { if (p.t >= TRUE_OFFSET && p.t < TRUE_OFFSET + SAMPLE_LEN && rnd() < 0.55) sample.push({ t: p.t - TRUE_OFFSET, f: p.f, real: true }); });
+  for (var j = 0; j < 7; j++) sample.push({ t: rnd() * SAMPLE_LEN, f: 0.05 + rnd() * 0.9, real: false });
+
+  function hitsAt(off) {
+    var n = 0, idx = [];
+    sample.forEach(function (q, k) {
+      for (var m = 0; m < track.length; m++) { var p = track[m]; if (Math.abs(p.t - (q.t + off)) < 0.18 && Math.abs(p.f - q.f) < 0.02) { n++; idx.push(k); break; } }
+    });
+    return { n: n, idx: idx };
+  }
+
+  // Layout.
+  text(X0, 28, "Track in the database: its constellation of spectrogram peaks", "title");
+  var TY = 40, TH = 120;
+  el("rect", { x: X0, y: TY, width: W, height: TH, fill: "none", stroke: "var(--grid)" });
+  track.forEach(function (p) { el("circle", { cx: X0 + p.t * sx, cy: TY + TH - p.f * TH, r: 3, fill: "var(--track)" }); });
+
+  var sampleG = el("g", {});
+  el("rect", { x: 0, y: TY - 4, width: SAMPLE_LEN * sx, height: TH + 8, fill: "var(--sample)", "fill-opacity": 0.08, stroke: "var(--sample)", "stroke-dasharray": "4 3" }, sampleG);
+  var dots = sample.map(function (q) { return el("circle", { cx: q.t * sx, cy: TY + TH - q.f * TH, r: 4, fill: "none", stroke: q.real ? "var(--sample)" : "var(--noise)", "stroke-width": 2 }, sampleG); });
+  text(4, TY + TH + 20, "the caller's sample: surviving peaks + noise", "label", sampleG);
+
+  var HY = 230, HH = 170;
+  text(X0, HY - 14, "Histogram: matching hashes at each time offset (track time − sample time)", "title");
+  el("line", { x1: X0, y1: HY + HH, x2: X0 + W, y2: HY + HH, stroke: "var(--grid)" });
+  for (var s = 0; s <= TRACK_LEN - SAMPLE_LEN; s += 8) text(X0 + s * sx - 6, HY + HH + 16, s + " s", "label");
+  var bars = el("g", {});
+  var verdict = text(X0, HY + HH + 46, "", "big");
+
+  var STEP = 0.5, offsets = []; for (var o = 0; o <= TRACK_LEN - SAMPLE_LEN; o += STEP) offsets.push(o);
+  var counts = offsets.map(function (o) { return hitsAt(o).n; });
+  var maxC = Math.max.apply(null, counts) || 1;
+  var bw = STEP * sx - 1;
+
+  function draw(k) {
+    var off = offsets[k], h = hitsAt(off);
+    sampleG.setAttribute("transform", "translate(" + (X0 + off * sx) + ",0)");
+    dots.forEach(function (d, i) { var hit = h.idx.indexOf(i) >= 0; d.setAttribute("fill", hit ? "var(--hit)" : "none"); d.setAttribute("r", hit ? 5 : 4); });
+    var c = counts[k], isPeak = c === maxC;
+    el("rect", { x: X0 + off * sx, y: HY + HH - (c / maxC) * HH, width: bw, height: (c / maxC) * HH, fill: isPeak ? "var(--peak)" : "var(--bar)" }, bars);
+    verdict.textContent = isPeak ? "Sharp peak at " + off + " s: " + c + " hashes agree. Score = " + c + " → this track matches." : "Offset " + off + " s: " + c + " chance hits";
+  }
+  function reset() { while (bars.firstChild) bars.removeChild(bars.firstChild); }
+
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) { for (var r = 0; r < offsets.length; r++) draw(r); var pk = counts.indexOf(maxC); draw(pk); return; }
+
+  var k = 0, hold = 0;
+  setInterval(function () {
+    if (hold > 0) { hold--; if (hold === 0) { reset(); k = 0; } return; }
+    draw(k);
+    if (counts[k] === maxC) { hold = 0; }
+    k++;
+    if (k >= offsets.length) { var pk = counts.indexOf(maxC); draw(pk); hold = 18; }
+  }, 90);
+})();
+</script>
+</body>
+</html>
