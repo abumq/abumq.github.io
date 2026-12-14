@@ -17,6 +17,10 @@
     {
       "id": "marketplaces",
       "title": "Marketplaces and logistics"
+    },
+    {
+      "id": "media",
+      "title": "Media and AI pipelines"
     }
   ],
   "exclude": [
@@ -93,6 +97,19 @@
         "geospatial",
         "payments",
         "privacy"
+      ]
+    },
+    {
+      "slug": "youtube-auto-dubbing",
+      "category": "media",
+      "oneliner": "How YouTube gives a video AI-dubbed soundtracks in other languages, and who hears them.",
+      "tags": [
+        "youtube",
+        "google",
+        "dubbing",
+        "speech",
+        "machine-learning",
+        "deep-research"
       ]
     }
   ]
