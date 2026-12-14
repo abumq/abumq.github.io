@@ -21,6 +21,10 @@
     {
       "id": "ai",
       "title": "AI products and pipelines"
+    },
+    {
+      "id": "games",
+      "title": "Multiplayer games"
     }
   ],
   "exclude": [
@@ -130,6 +134,18 @@
         "browser-extension",
         "accessibility",
         "deep-research"
+      ]
+    },
+    {
+      "slug": "ludo-game-architecture",
+      "category": "games",
+      "oneliner": "How to split a Ludo game into rules, state, turns and UI so it can grow into 4-player online rooms.",
+      "tags": [
+        "ludo",
+        "turn-based",
+        "event-sourcing",
+        "ports-and-adapters",
+        "websockets"
       ]
     }
   ]
