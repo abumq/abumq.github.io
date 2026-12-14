@@ -52,6 +52,17 @@
       ]
     },
     {
+      "slug": "netflix-recommendations",
+      "category": "recommendations",
+      "oneliner": "How Netflix picks the rows and titles each member sees on the homepage.",
+      "tags": [
+        "netflix",
+        "ranking",
+        "machine-learning",
+        "video"
+      ]
+    },
+    {
       "slug": "slack-message-delivery",
       "category": "messaging",
       "oneliner": "How a Slack message gets onto every teammate's screen in about half a second.",
