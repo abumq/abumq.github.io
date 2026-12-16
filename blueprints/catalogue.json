@@ -29,6 +29,10 @@
     {
       "id": "search",
       "title": "Search and recognition"
+    },
+    {
+      "id": "devices",
+      "title": "Devices and location"
     }
   ],
   "exclude": [
@@ -194,6 +198,18 @@
         "audio-fingerprinting",
         "hashing",
         "signal-processing"
+      ]
+    },
+    {
+      "slug": "apple-airtag-find-my",
+      "category": "devices",
+      "oneliner": "How an AirTag is found through strangers’ iPhones without anyone, Apple included, learning where it is.",
+      "tags": [
+        "airtag",
+        "apple",
+        "bluetooth",
+        "end-to-end-encryption",
+        "crowdsourcing"
       ]
     }
   ]
